@@ -10,7 +10,7 @@ use reviewer_core::NewerCommits;
 use reviewer_core::PullRequestThreads;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
-use reviewer_core::{AdoptedReview, PendingReviewCheck};
+use reviewer_core::{AddedToPendingReview, AdoptedReview, PendingReviewCheck, PendingReviewInfo};
 use reviewer_core::{
     Assignable, AssigneeChange, MentionCandidate, NoiseFile, NoiseSettings, TestSettings,
 };
@@ -1010,10 +1010,49 @@ pub async fn mark_pull_request_opened(
     .await
 }
 
-// ─── Adopting a pending review started on github.com (ticket 19) ────────────
+// ─── Your pending review on GitHub (stories 234–238) ─────────────────────────
 
-/// Your pending review on github.com adopted on a followed PR, as of the last check (works
-/// offline).
+/// Your pending review on a followed PR, as the threads last showed it (works offline).
+#[tauri::command]
+pub async fn pending_review(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Option<PendingReviewInfo>, ErrorMessage> {
+    with_core(app, move |core| core.pending_review(repository_id, number)).await
+}
+
+/// Edits a comment of your pending review on GitHub (W12), then here.
+#[tauri::command]
+pub async fn edit_pending_comment(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    comment_id: String,
+    body: String,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.edit_pending_comment(repository_id, number, &comment_id, &body)
+    })
+    .await
+}
+
+/// Deletes a comment of your pending review on GitHub (W13), then here.
+#[tauri::command]
+pub async fn delete_pending_comment(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    comment_id: String,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.delete_pending_comment(repository_id, number, &comment_id)
+    })
+    .await
+}
+
+/// A move of your pending review to the pinned head waiting for triage (story 237), as of the
+/// last check (works offline).
 #[tauri::command]
 pub async fn adopted_review(
     app: AppHandle,
@@ -1023,7 +1062,8 @@ pub async fn adopted_review(
     with_core(app, move |core| core.adopted_review(repository_id, number)).await
 }
 
-/// Asks GitHub for your pending review on a followed PR (R10) and imports what's new in it.
+/// Asks GitHub for your pending review on a followed PR (R10): its comments are read again when
+/// they changed elsewhere.
 #[tauri::command]
 pub async fn check_pending_review(
     app: AppHandle,
@@ -1095,6 +1135,37 @@ pub async fn publish_review(
     })??;
     app.state::<SyncWorker>().request();
     Ok(published)
+}
+
+/// Adds a PR's drafts and queued replies to your pending review without submitting it (story
+/// 234). Progress arrives as `publish-progress` events; a refusal or failure comes back as a
+/// [`PublishFailure`]. Afterwards the PR is read again by the caller, so they show as pending.
+#[tauri::command]
+pub async fn add_to_pending_review(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<AddedToPendingReview, PublishFailure> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let core = handle.state::<AppState>().core()?;
+        core.add_to_pending_review_with_progress(repository_id, number, &mut |progress| {
+            let event = PublishProgressEvent {
+                repository_id,
+                number,
+                progress,
+            };
+            let _ = handle.emit(PUBLISH_EVENT, event);
+        })
+        .map_err(PublishFailure::from)
+    })
+    .await
+    .map_err(|error| {
+        PublishFailure::from(ErrorMessage::new(
+            "internal",
+            format!("Adding to your pending review stopped unexpectedly: {error}."),
+        ))
+    })?
 }
 
 /// The most recent writes to GitHub, newest first (Settings › GitHub access).

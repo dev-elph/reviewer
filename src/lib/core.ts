@@ -1039,6 +1039,10 @@ export interface ThreadComment {
   isNew: boolean;
   /** The review it was submitted with (Discussions groups a thread under its first comment's). */
   reviewId: string | null;
+  /** In your pending review on GitHub: only you see it until the review is submitted. It can be
+   * edited or deleted at once (`editPendingComment`, `deletePendingComment`); nobody can react
+   * to it yet. */
+  pending: boolean;
   /** Reactions people left. */
   reactions: Reaction[];
 }
@@ -1054,8 +1058,12 @@ export interface Thread {
   /** GitHub's flag: the commented lines changed since it was written. */
   isOutdated: boolean;
   viewerCanReply: boolean;
+  /** False for a pending thread: GitHub resolves only threads others can see. */
   viewerCanResolve: boolean;
   viewerCanUnresolve: boolean;
+  /** Started in your pending review: nobody else sees it yet. A reply to it is queued (it goes
+   * into the review), never sent now. */
+  pending: boolean;
   /** Oldest first; never empty. */
   comments: ThreadComment[];
   /** The diff lines GitHub shows above the thread, ending at its line; empty for a file-level
@@ -1126,13 +1134,14 @@ export interface MovedTo {
 /** Why a publish didn't happen (or didn't finish). `message` is for the user. */
 export interface PublishFailure {
   /** `revision_moved`, `drafts_need_triage`, `own_pull_request`, `empty_review`,
-   * `pending_review_changed`, `offline`, `publish_failed`, `rollback_failed`,
+   * `nothing_to_add`, `pending_review_changed`, `offline`, `publish_failed`,
    * `publish_unconfirmed`, or a core error code. */
   code: string;
   message: string;
   movedTo: MovedTo | null;
-  /** A pending review may be left on GitHub (invisible to others). */
-  pendingReviewLeft: boolean;
+  /** Part of what was sent is in your pending review on GitHub (seen only by you): read the PR
+   * again to show it. */
+  inPendingReview: boolean;
 }
 
 /** Exactly what publishing would send now (from this machine; works offline). */
@@ -1150,8 +1159,9 @@ export interface PublishPreview {
   ownPullRequest: boolean;
   /** Why publishing would be refused, as far as this machine can tell. */
   blocked: PublishFailure | null;
-  /** A review is started and submitted; false when only queued resolves, comments and reactions
-   * go out. */
+  /** Why Add to pending review would be refused (`nothing_to_add`, `drafts_need_triage`, …). */
+  addBlocked: PublishFailure | null;
+  /** A review is submitted; false when only queued resolves, comments and reactions go out. */
   startsReview: boolean;
   /** Queued replies, sent inside the review after its threads (W3). */
   replies: OutboxItem[];
@@ -1161,13 +1171,49 @@ export interface PublishPreview {
   topLevelComments: OutboxItem[];
   /** Queued reactions, sent once the review is submitted (W10). */
   reactions: OutboxItem[];
-  /** Your pending review on github.com, adopted: publishing replaces it (W5 before W1). */
+  /** Your pending review on GitHub, as the threads last showed it: Publish adds to it and
+   * submits it. */
+  pendingReview: PendingReviewInfo | null;
+  /** A move of your pending review to the pinned head, waiting (its comments are drafts here). */
   adoptedReview: AdoptedReview | null;
 }
 
-// ─── Adopting a pending review (mirror reviewer-core `adopt`, ticket 19) ─────
+// ─── Your pending review (mirror reviewer-core `pending` and `adopt`) ────────
 
-/** Your pending review on github.com, adopted on a followed PR. */
+/** Your pending review on a followed PR, as the cached threads last showed it. */
+export interface PendingReviewInfo {
+  reviewId: string;
+  /** The commit it was started at. */
+  commitOid: string | null;
+  /** Threads it starts. */
+  threads: number;
+  /** Replies it adds to other threads. */
+  replies: number;
+  /** Its comments, all told. */
+  comments: number;
+  /** Started at another commit than the pinned head: adding new threads moves it there first. */
+  moves: boolean;
+}
+
+/** What Add to pending review did. */
+export interface AddedToPendingReview {
+  repositoryId: RepositoryId;
+  number: number;
+  reviewId: string;
+  /** This send started the review (there was none, or it was moved). */
+  started: boolean;
+  /** It was moved to the pinned head first. */
+  moved: boolean;
+  threads: number;
+  replies: number;
+  draftsDeleted: number;
+  /** Sent drafts still here (edited while sending). */
+  draftsKept: number;
+  outboxSent: number;
+}
+
+/** Your pending review being moved to the pinned head (story 237): its comments are drafts and
+ * queued replies here until it's re-created. */
 export interface AdoptedReview {
   repositoryId: RepositoryId;
   number: number;
@@ -1187,11 +1233,17 @@ export interface AdoptedReview {
   checkedAt: string;
 }
 
-/** What one check for your pending review on github.com did. */
+/** What one check for your pending review on GitHub did. */
 export interface PendingReviewCheck {
-  /** The adopted review after the check; null when GitHub has none of yours. */
+  /** Your pending review after the check, as the threads now show it. */
+  pending: PendingReviewInfo | null;
+  /** Its comments had changed elsewhere: the threads were read again. */
+  refreshed: boolean;
+  /** The review being moved after the check; null when no move waits. */
   adopted: AdoptedReview | null;
   importedDrafts: number;
+  /** Replies added to its own threads since, appended to their drafts. */
+  appended: number;
   importedReplies: number;
   /** Imported drafts waiting for triage (written on another revision). */
   needsTriage: number;
@@ -1675,12 +1727,12 @@ function toPublishError(error: unknown): PublishError {
         code: typeof raw.code === "string" ? raw.code : "unknown",
         message: raw.message,
         movedTo: raw.movedTo ?? null,
-        pendingReviewLeft: raw.pendingReviewLeft === true,
+        inPendingReview: raw.inPendingReview === true,
       });
     }
   }
   const { code, message } = toCoreError(error);
-  return new PublishError({ code, message, movedTo: null, pendingReviewLeft: false });
+  return new PublishError({ code, message, movedTo: null, inPendingReview: false });
 }
 
 async function publishReview(
@@ -1690,6 +1742,17 @@ async function publishReview(
 ): Promise<PublishedReview> {
   try {
     return await invoke<PublishedReview>("publish_review", { repositoryId, number, request });
+  } catch (error) {
+    throw toPublishError(error);
+  }
+}
+
+async function addToPendingReview(
+  repositoryId: RepositoryId,
+  number: number,
+): Promise<AddedToPendingReview> {
+  try {
+    return await invoke<AddedToPendingReview>("add_to_pending_review", { repositoryId, number });
   } catch (error) {
     throw toPublishError(error);
   }
@@ -1991,17 +2054,38 @@ export const core = {
   publishPreview: (repositoryId: RepositoryId, number: number, request: PublishRequest) =>
     call<PublishPreview>("publish_preview", { repositoryId, number, request }),
   /**
-   * Publishes the PR's drafts as one review (W1, W2…, queued replies W3…, W4), then queued
-   * resolves (W7) and comments (W8); progress via `onPublishProgress`. Rejects with a
-   * `PublishError` (refused, failed and rolled back, …); drafts and the outbox are kept then.
+   * Publishes the PR's drafts as one review, in your pending review with whatever it holds (W1
+   * unless continuing, W2…, queued replies W3…, W4), then queued resolves (W7), comments (W8) and
+   * reactions (W10); progress via `onPublishProgress`. Rejects with a `PublishError`; what got
+   * into the pending review before a failure stays there (`inPendingReview`).
    */
   publishReview,
+  /**
+   * Adds the PR's drafts and queued replies to your pending review without submitting it (story
+   * 234); progress via `onPublishProgress`. Rejects with a `PublishError`. Read the PR again
+   * afterwards so they show as pending comments.
+   */
+  addToPendingReview,
+  /** Your pending review on a followed PR, as the threads last showed it (works offline). */
+  pendingReview: (repositoryId: RepositoryId, number: number) =>
+    call<PendingReviewInfo | null>("pending_review", { repositoryId, number }),
+  /** Edits a comment of your pending review on GitHub (W12). Needs GitHub. */
+  editPendingComment: (
+    repositoryId: RepositoryId,
+    number: number,
+    commentId: string,
+    body: string,
+  ) => call<void>("edit_pending_comment", { repositoryId, number, commentId, body }),
+  /** Deletes a comment of your pending review on GitHub (W13). Needs GitHub. */
+  deletePendingComment: (repositoryId: RepositoryId, number: number, commentId: string) =>
+    call<void>("delete_pending_comment", { repositoryId, number, commentId }),
   /** The most recent writes to GitHub, newest first. */
   auditLog: (limit?: number) => call<AuditEntry[]>("audit_log", { limit: limit ?? null }),
-  /** Your pending review on github.com adopted on a followed PR (works offline); null if none. */
+  /** A move of your pending review waiting for triage (works offline); null if none. */
   adoptedReview: (repositoryId: RepositoryId, number: number) =>
     call<AdoptedReview | null>("adopted_review", { repositoryId, number }),
-  /** Asks GitHub for your pending review on a followed PR (R10) and imports what's new in it. */
+  /** Asks GitHub for your pending review on a followed PR (R10); its comments are read again
+   * when they changed elsewhere. */
   checkPendingReview: (repositoryId: RepositoryId, number: number) =>
     call<PendingReviewCheck>("check_pending_review", { repositoryId, number }),
 
