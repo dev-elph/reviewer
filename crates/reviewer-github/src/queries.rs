@@ -293,6 +293,18 @@ mutation DeleteReview($input: DeletePullRequestReviewInput!) {
   deletePullRequestReview(input: $input) { pullRequestReview { id } }
 }";
 
+/// W12.
+pub const EDIT_REVIEW_COMMENT: &str = "
+mutation EditReviewComment($input: UpdatePullRequestReviewCommentInput!) {
+  updatePullRequestReviewComment(input: $input) { pullRequestReviewComment { id body updatedAt } }
+}";
+
+/// W13. The comment itself is gone afterwards, so only its review is asked for (and not relied on).
+pub const DELETE_REVIEW_COMMENT: &str = "
+mutation DeleteReviewComment($input: DeletePullRequestReviewCommentInput!) {
+  deletePullRequestReviewComment(input: $input) { pullRequestReview { id } }
+}";
+
 pub const RESOLVE_THREAD: &str = "
 mutation ResolveThread($input: ResolveReviewThreadInput!) {
   resolveReviewThread(input: $input) { thread { id isResolved } }

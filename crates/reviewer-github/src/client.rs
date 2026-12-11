@@ -364,6 +364,11 @@ pub(crate) fn validate_write(request: &WriteRequest) -> Result<()> {
             }
             Ok(())
         }
+        WriteRequest::EditReviewComment(i) => {
+            need(&i.comment_id, "comment id")?;
+            need(&i.body, "comment body")
+        }
+        WriteRequest::DeleteReviewComment(i) => need(&i.comment_id, "comment id"),
     }
 }
 
@@ -803,5 +808,43 @@ impl<T: Transport> GitHub for Client<T> {
             observer.on_write(&request, result.as_ref().map(|u| u.url.as_str()));
         }
         result
+    }
+
+    fn edit_review_comment(&self, input: &EditReviewComment) -> Result<EditedComment> {
+        let vars = json!({ "input": {
+            "pullRequestReviewCommentId": input.comment_id,
+            "body": input.body,
+        }});
+        self.write(
+            WriteRequest::EditReviewComment(input.clone()),
+            queries::EDIT_REVIEW_COMMENT,
+            vars,
+            |data| {
+                let comment = data
+                    .pointer("/updatePullRequestReviewComment/pullRequestReviewComment")
+                    .filter(|c| !c.is_null())
+                    .ok_or_else(|| Error::malformed("W12", "no comment returned"))?;
+                Ok(EditedComment {
+                    comment_id: str_at(comment, "/id", "W12")?.to_owned(),
+                    body: str_at(comment, "/body", "W12")?.to_owned(),
+                    updated_at: str_at(comment, "/updatedAt", "W12")?.to_owned(),
+                })
+            },
+            |c| &c.comment_id,
+        )
+    }
+
+    fn delete_review_comment(&self, input: &DeleteReviewComment) -> Result<()> {
+        let vars = json!({ "input": { "id": input.comment_id } });
+        let id = input.comment_id.clone();
+        self.write(
+            WriteRequest::DeleteReviewComment(input.clone()),
+            queries::DELETE_REVIEW_COMMENT,
+            vars,
+            // No errors is the answer: the comment is gone, so there's nothing of it to return.
+            |_| Ok(id),
+            |id| id.as_str(),
+        )
+        .map(drop)
     }
 }

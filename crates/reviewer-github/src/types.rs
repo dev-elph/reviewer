@@ -696,10 +696,32 @@ pub struct SubmittedReview {
     pub url: Option<String>,
 }
 
-/// W5: delete a pending review (rollback, or replacing an adopted one).
+/// W5: delete a pending review (moving it to the pinned head, or an empty one a failed attempt
+/// started).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeleteReview {
     pub review_id: String,
+}
+
+/// W12: edit a comment of your pending review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditReviewComment {
+    pub comment_id: String,
+    pub body: String,
+}
+
+/// What W12 changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditedComment {
+    pub comment_id: String,
+    pub body: String,
+    pub updated_at: String,
+}
+
+/// W13: delete a comment of your pending review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeleteReviewComment {
+    pub comment_id: String,
 }
 
 /// W6: reply immediately, outside any review.

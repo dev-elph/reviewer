@@ -1500,3 +1500,58 @@ fn slow_gh_times_out() {
         Error::Timeout(Duration::from_millis(300))
     );
 }
+
+#[test]
+fn w12_w13_edit_and_delete_a_pending_comment() {
+    let mut gh = FakeGh::new();
+    gh.ok("w12_edit_comment.http").ok("w13_delete_comment.http");
+    let (client, log) = observed(&gh);
+
+    let edited = client
+        .edit_review_comment(&EditReviewComment {
+            comment_id: "PRRC_kwDOsynthW012".into(),
+            body: "Typo: `recieve`".into(),
+        })
+        .unwrap();
+    assert_eq!(
+        edited,
+        EditedComment {
+            comment_id: "PRRC_kwDOsynthW012".into(),
+            body: "Typo: `recieve`".into(),
+            updated_at: "2026-12-11T10:00:00Z".into(),
+        }
+    );
+    assert_eq!(
+        gh.variables(1),
+        json!({"input": {"pullRequestReviewCommentId": "PRRC_kwDOsynthW012", "body": "Typo: `recieve`"}})
+    );
+    assert!(
+        gh.body(1)["query"]
+            .as_str()
+            .unwrap()
+            .contains("updatePullRequestReviewComment")
+    );
+
+    client
+        .delete_review_comment(&DeleteReviewComment {
+            comment_id: "PRRC_kwDOsynthW012".into(),
+        })
+        .unwrap();
+    assert_eq!(
+        gh.variables(2),
+        json!({"input": {"id": "PRRC_kwDOsynthW012"}})
+    );
+
+    // Neither goes out without what GitHub needs.
+    assert!(matches!(
+        client.edit_review_comment(&EditReviewComment {
+            comment_id: "PRRC_kwDOsynthW012".into(),
+            body: "  ".into(),
+        }),
+        Err(Error::InvalidInput(_))
+    ));
+
+    let ops: Vec<_> = log.lock().unwrap().iter().map(|(op, _)| *op).collect();
+    use OperationId::*;
+    assert_eq!(ops, [W12, W13]);
+}

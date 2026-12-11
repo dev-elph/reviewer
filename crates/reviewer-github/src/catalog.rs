@@ -14,7 +14,7 @@ pub enum Access {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum OperationId {
     R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13,
-    W1, W2, W3, W4, W5, W6, W7, W8, W9, W10, W11,
+    W1, W2, W3, W4, W5, W6, W7, W8, W9, W10, W11, W12, W13,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -72,7 +72,7 @@ pub const OPERATIONS: &[Operation] = &[
         "pullRequest(number) { reviews(first: 50, after) { author state body submittedAt commit } }"),
     op(R9, Read, "PR conversation comments", "on change", "GraphQL comments", "Pull requests: read, or Issues: read",
         "pullRequest(number) { comments(first: 100, after) { author body createdAt } }"),
-    op(R10, Read, "Your existing pending review", "before publish", "GraphQL reviews(states: PENDING)", "Pull requests: read",
+    op(R10, Read, "Your existing pending review", "before adding to it or publishing; syncing a PR whose pending review is being moved", "GraphQL reviews(states: PENDING)", "Pull requests: read",
         "pullRequest(number) { reviews(states: [PENDING]) { id body commit } } plus its threads via reviewThreads"),
     op(R11, Read, "CI status summary", "PR list and header", "GraphQL statusCheckRollup", "Checks: read, Commit statuses: read",
         "pr<i>: repository(owner, name) { pullRequest(number) { statusCheckRollup { state contexts { counts by state } } } }"),
@@ -80,15 +80,15 @@ pub const OPERATIONS: &[Operation] = &[
         "repository(owner, name) { assignableUsers(first: 100, after) { nodes { id login name avatarUrl(size: 64) } pageInfo } }"),
     op(R13, Read, "Attachment links of comments (images and videos, as short-lived signed links); each file is then downloaded from its signed link, without credentials", "following a PR, and refreshing it, for comments whose attachments aren't on this Mac yet", "GraphQL nodes(ids) { bodyHTML }", "Pull requests: read, or Issues: read",
         "nodes(ids: [...]) { ... on IssueComment { id bodyHTML } ... on PullRequestReview { id bodyHTML } ... on PullRequestReviewComment { id bodyHTML } ... on PullRequest { id bodyHTML } }"),
-    op(W1, Write, "Start a pending review at the pinned head", "publish", "addPullRequestReview(commitOID)", "Pull requests: write",
+    op(W1, Write, "Start a pending review at the pinned head", "adding to the pending review or publishing, when there's none (or it's moved)", "addPullRequestReview(commitOID)", "Pull requests: write",
         "addPullRequestReview(input: { pullRequestId, commitOID })"),
-    op(W2, Write, "Add a line, multi-line or file-level thread", "publish", "addPullRequestReviewThread(subjectType, pullRequestReviewId)", "Pull requests: write",
+    op(W2, Write, "Add a line, multi-line or file-level thread", "adding to the pending review, or publishing", "addPullRequestReviewThread(subjectType, pullRequestReviewId)", "Pull requests: write",
         "addPullRequestReviewThread(input: { pullRequestReviewId, path, body, subjectType, line, side, startLine, startSide })"),
-    op(W3, Write, "Add a queued reply inside the review", "publish", "addPullRequestReviewThreadReply(pullRequestReviewId)", "Pull requests: write",
+    op(W3, Write, "Add a queued reply inside the review", "adding to the pending review, or publishing", "addPullRequestReviewThreadReply(pullRequestReviewId)", "Pull requests: write",
         "addPullRequestReviewThreadReply(input: { pullRequestReviewId, pullRequestReviewThreadId, body })"),
     op(W4, Write, "Submit the review (Comment / Approve / Request changes, with body)", "publish", "submitPullRequestReview", "Pull requests: write",
         "submitPullRequestReview(input: { pullRequestReviewId, event, body })"),
-    op(W5, Write, "Delete a pending review", "rollback, or replacing an adopted review", "deletePullRequestReview", "Pull requests: write",
+    op(W5, Write, "Delete a pending review", "moving it to the pinned head, or an empty one a failed attempt started", "deletePullRequestReview", "Pull requests: write",
         "deletePullRequestReview(input: { pullRequestReviewId })"),
     op(W6, Write, "Reply immediately", "Send now", "addPullRequestReviewThreadReply", "Pull requests: write",
         "addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId, body })"),
@@ -102,6 +102,10 @@ pub const OPERATIONS: &[Operation] = &[
         "addReaction(input: { subjectId: <comment or review node id>, content }) { subject { reactionGroups { content viewerHasReacted reactors { totalCount } } } }"),
     op(W11, Write, "Upload an image or video pasted into a comment, kept on this Mac until then", "publishing (or Send now) a comment that shows one, before anything else is written", "POST uploads.github.com/user-attachments/assets: what github.com's own paste and `gh … --attach` use; not in GitHub's documented API", "Write access to the repository (GitHub may refuse personal access tokens here)",
         "POST https://uploads.github.com/user-attachments/assets?name=<file name>&content_type=<media type>&repository_id=<repository's numeric id>, body: the file's bytes → { url }"),
+    op(W12, Write, "Edit a comment of your pending review", "Edit on a pending comment", "updatePullRequestReviewComment", "Pull requests: write",
+        "updatePullRequestReviewComment(input: { pullRequestReviewCommentId, body }) { pullRequestReviewComment { id body updatedAt } }"),
+    op(W13, Write, "Delete a comment of your pending review", "Delete on a pending comment", "deletePullRequestReviewComment", "Pull requests: write",
+        "deletePullRequestReviewComment(input: { id }) { pullRequestReview { id } }"),
 ];
 
 /// The catalog entry for `id`.
@@ -121,7 +125,7 @@ mod tests {
             ids,
             vec![
                 R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, W1, W2, W3, W4, W5, W6, W7,
-                W8, W9, W10, W11
+                W8, W9, W10, W11, W12, W13
             ]
         );
         for o in OPERATIONS {

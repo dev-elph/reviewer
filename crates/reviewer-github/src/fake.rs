@@ -509,6 +509,43 @@ impl State {
         Err(not_found(review_id))
     }
 
+    /// A review comment: its PR, thread and place in the thread.
+    fn find_comment(&self, comment_id: &str) -> Result<(At, usize, usize)> {
+        for (r, repo) in self.repos.iter().enumerate() {
+            for (p, pr) in repo.prs.iter().enumerate() {
+                for (t, thread) in pr.threads.iter().enumerate() {
+                    if let Some(c) = thread.comments.iter().position(|c| c.id == comment_id) {
+                        return Ok((At { repo: r, pr: p }, t, c));
+                    }
+                }
+            }
+        }
+        Err(not_found(comment_id))
+    }
+
+    /// A comment of the viewer's pending review (W12, W13), or the error GitHub gives for
+    /// another one.
+    fn viewer_pending_comment(&self, comment_id: &str) -> Result<(At, usize, usize)> {
+        let (at, t, c) = self.find_comment(comment_id)?;
+        let comment = &self.pr(at).threads[t].comments[c];
+        if !self.visible(self.pr(at), comment) {
+            return Err(not_found(comment_id));
+        }
+        if !self.is_viewer(&comment.author) {
+            return Err(Error::Forbidden {
+                message: "you can only change your own comments".to_owned(),
+                accepted_permissions: None,
+            });
+        }
+        if comment.state != CommentState::Pending {
+            // Editing a submitted comment works on GitHub, but it isn't in the catalog.
+            return Err(Error::unprocessable(
+                "Only comments of your pending review can be changed here",
+            ));
+        }
+        Ok((at, t, c))
+    }
+
     fn find_thread(&self, thread_id: &str) -> Result<(At, usize)> {
         for (r, repo) in self.repos.iter().enumerate() {
             for (p, pr) in repo.prs.iter().enumerate() {
@@ -1942,6 +1979,42 @@ impl GitHub for FakeGitHub {
                 })
             },
             |c| c.comment_id.clone(),
+        )
+    }
+
+    fn edit_review_comment(&self, input: &EditReviewComment) -> Result<EditedComment> {
+        self.write(
+            WriteRequest::EditReviewComment(input.clone()),
+            |st| {
+                let (at, t, c) = st.viewer_pending_comment(&input.comment_id)?;
+                // Pending comments are invisible to others: the PR's `updatedAt` stays.
+                let now = st.now();
+                let comment = &mut st.pr_mut(at).threads[t].comments[c];
+                comment.body = input.body.clone();
+                comment.updated_at = now.clone();
+                Ok(EditedComment {
+                    comment_id: input.comment_id.clone(),
+                    body: input.body.clone(),
+                    updated_at: now,
+                })
+            },
+            |c| c.comment_id.clone(),
+        )
+    }
+
+    fn delete_review_comment(&self, input: &DeleteReviewComment) -> Result<()> {
+        self.write(
+            WriteRequest::DeleteReviewComment(input.clone()),
+            |st| {
+                let (at, t, c) = st.viewer_pending_comment(&input.comment_id)?;
+                let threads = &mut st.pr_mut(at).threads;
+                threads[t].comments.remove(c);
+                if threads[t].comments.is_empty() {
+                    threads.remove(t);
+                }
+                Ok(())
+            },
+            |_| input.comment_id.clone(),
         )
     }
 }

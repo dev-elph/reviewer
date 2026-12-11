@@ -683,3 +683,96 @@ fn attachment_links_point_at_uploaded_files_in_the_bodies_asked_about() {
         Err(Error::Offline { .. })
     ));
 }
+
+#[test]
+fn editing_and_deleting_comments_of_your_pending_review() {
+    let (gh, pr) = setup();
+    let existing = gh.add_thread(&pr, NewThread::line("src/a.rs", 5, "Old").by("bob"));
+    let review = start(&gh, &pr).unwrap().review_id;
+    let mine = gh
+        .add_review_thread(&line(&review, "src/b.rs", 3, "Typo"))
+        .unwrap();
+    let reply = gh
+        .add_review_reply(&AddReviewReply {
+            review_id: review.clone(),
+            thread_id: existing.thread_id.clone(),
+            body: "Agreed".into(),
+        })
+        .unwrap();
+    let updated_at = |gh: &FakeGitHub| {
+        let polls = gh.poll_pull_requests(std::slice::from_ref(&pr)).unwrap();
+        polls[0].snapshot.as_ref().unwrap().updated_at.clone()
+    };
+    let before = updated_at(&gh);
+
+    let edited = gh
+        .edit_review_comment(&EditReviewComment {
+            comment_id: mine.comment_id.clone(),
+            body: "Typo: `recieve`".into(),
+        })
+        .unwrap();
+    assert_eq!(edited.body, "Typo: `recieve`");
+    let pending = gh.pending_review(&pr).unwrap().unwrap();
+    let thread = pending.new_threads().next().unwrap();
+    assert_eq!(thread.comments[0].body, "Typo: `recieve`");
+    assert_eq!(
+        updated_at(&gh),
+        before,
+        "pending comments are invisible: the PR doesn't change for others"
+    );
+
+    // Deleting a thread's only comment deletes the thread; deleting a reply keeps its thread.
+    gh.delete_review_comment(&DeleteReviewComment {
+        comment_id: mine.comment_id.clone(),
+    })
+    .unwrap();
+    gh.delete_review_comment(&DeleteReviewComment {
+        comment_id: reply.comment_id.clone(),
+    })
+    .unwrap();
+    let pending = gh.pending_review(&pr).unwrap().unwrap();
+    assert_eq!(pending.id, review, "the review itself stays pending");
+    assert!(pending.threads.is_empty());
+    assert_eq!(gh.threads_on(&pr).len(), 1);
+    assert_eq!(gh.threads_on(&pr)[0].comments.len(), 1);
+    assert_eq!(gh.write_operations(), [W1, W2, W3, W12, W13, W13]);
+}
+
+#[test]
+fn only_your_pending_comments_can_be_edited_or_deleted() {
+    let (gh, pr) = setup();
+    let theirs = gh.add_thread(&pr, NewThread::line("src/a.rs", 5, "Old").by("bob"));
+    let review = start(&gh, &pr).unwrap().review_id;
+    let mine = gh
+        .add_review_thread(&line(&review, "src/b.rs", 3, "Typo"))
+        .unwrap();
+    gh.submit_review(&SubmitReview {
+        review_id: review,
+        event: ReviewEvent::Comment,
+        body: String::new(),
+    })
+    .unwrap();
+
+    let edit = |comment_id: &str| {
+        gh.edit_review_comment(&EditReviewComment {
+            comment_id: comment_id.into(),
+            body: "Changed".into(),
+        })
+    };
+    assert!(matches!(
+        edit(&theirs.comment_id),
+        Err(Error::Forbidden { .. })
+    ));
+    assert!(
+        edit(&mine.comment_id).is_err(),
+        "a submitted comment is out of the catalog's reach"
+    );
+    assert!(matches!(edit("PRRC_nope"), Err(Error::NotFound { .. })));
+    assert!(
+        gh.delete_review_comment(&DeleteReviewComment {
+            comment_id: mine.comment_id.clone(),
+        })
+        .is_err()
+    );
+    assert_eq!(gh.threads_on(&pr)[1].comments[0].body, "Typo");
+}

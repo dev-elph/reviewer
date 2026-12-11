@@ -276,6 +276,16 @@ pub(crate) fn summarize(request: &WriteRequest) -> String {
             i.content_type,
             i.bytes.div_ceil(1024)
         ),
+        WriteRequest::EditReviewComment(i) => {
+            format!(
+                "edit pending comment {}: {}",
+                i.comment_id,
+                excerpt(&i.body)
+            )
+        }
+        WriteRequest::DeleteReviewComment(i) => {
+            format!("delete pending comment {}", i.comment_id)
+        }
     }
 }
 

@@ -72,6 +72,10 @@ pub trait GitHub {
         input: &UploadAttachment,
         bytes: &[u8],
     ) -> Result<UploadedAttachment>;
+    /// W12: edits a comment of the viewer's pending review.
+    fn edit_review_comment(&self, input: &EditReviewComment) -> Result<EditedComment>;
+    /// W13: deletes a comment of the viewer's pending review.
+    fn delete_review_comment(&self, input: &DeleteReviewComment) -> Result<()>;
 }
 
 /// A write, as passed to the [`WriteObserver`] and recorded by the fake.
@@ -88,6 +92,8 @@ pub enum WriteRequest {
     SetAssigned(SetAssigned),
     SetReaction(SetReaction),
     UploadAttachment(UploadAttachment),
+    EditReviewComment(EditReviewComment),
+    DeleteReviewComment(DeleteReviewComment),
 }
 
 impl WriteRequest {
@@ -104,6 +110,8 @@ impl WriteRequest {
             WriteRequest::SetAssigned(_) => OperationId::W9,
             WriteRequest::SetReaction(_) => OperationId::W10,
             WriteRequest::UploadAttachment(_) => OperationId::W11,
+            WriteRequest::EditReviewComment(_) => OperationId::W12,
+            WriteRequest::DeleteReviewComment(_) => OperationId::W13,
         }
     }
 }

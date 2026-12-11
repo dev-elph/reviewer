@@ -21,10 +21,11 @@ use reviewer_github::catalog::{self, OPERATIONS, OperationId};
 use reviewer_github::{
     AddPrComment, AddReviewReply, AddReviewThread, AssignableUser, Assignment, AttachmentLink,
     CiStatus, ConversationComment, CreatedComment, CreatedThread, DeleteReview,
-    Error as GitHubError, GitHub, PendingReview, PrPoll, PrRef, PullRequestDetails,
-    PullRequestSummary, Reactions, ReplyNow, RepoRef, RepositoryInfo, Review, ReviewThread,
-    SearchFilter, SetAssigned, SetReaction, SetThreadResolved, StartReview, StartedReview,
-    SubmitReview, SubmittedReview, ThreadResolution, UploadAttachment, UploadedAttachment, Viewer,
+    DeleteReviewComment, EditReviewComment, EditedComment, Error as GitHubError, GitHub,
+    PendingReview, PrPoll, PrRef, PullRequestDetails, PullRequestSummary, Reactions, ReplyNow,
+    RepoRef, RepositoryInfo, Review, ReviewThread, SearchFilter, SetAssigned, SetReaction,
+    SetThreadResolved, StartReview, StartedReview, SubmitReview, SubmittedReview, ThreadResolution,
+    UploadAttachment, UploadedAttachment, Viewer,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -226,6 +227,12 @@ impl GitHub for GitHubSlot {
     }
     fn set_reaction(&self, input: &SetReaction) -> GhResult<Reactions> {
         self.note(self.current().set_reaction(input))
+    }
+    fn edit_review_comment(&self, input: &EditReviewComment) -> GhResult<EditedComment> {
+        self.note(self.current().edit_review_comment(input))
+    }
+    fn delete_review_comment(&self, input: &DeleteReviewComment) -> GhResult<()> {
+        self.note(self.current().delete_review_comment(input))
     }
     // Not noted: the upload host refusing a token says nothing about writing to PRs.
     fn upload_attachment(
