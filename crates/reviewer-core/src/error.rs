@@ -136,6 +136,12 @@ pub enum CoreError {
     #[error("{path} isn't in the revision being reviewed.")]
     FileNotInRevision { path: String },
 
+    /// Edit or Delete on a comment that isn't one of your pending review's here (story 236).
+    #[error(
+        "That comment isn't in your pending review any more: it was submitted or deleted, maybe on github.com. Refresh the PR (⌘R) to see where it is now."
+    )]
+    PendingCommentNotFound { id: String },
+
     /// The GitHub credentials can't write (a token without Pull requests: write), so publishing
     /// and "Send now" are refused. Drafts and queued items still save.
     #[error(
@@ -189,6 +195,7 @@ impl CoreError {
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidAttachment { .. } => "invalid_attachment",
             Self::FileNotInRevision { .. } => "file_not_in_revision",
+            Self::PendingCommentNotFound { .. } => "pending_comment_not_found",
             Self::ReadOnly => "read_only",
         }
     }

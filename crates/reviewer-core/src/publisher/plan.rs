@@ -6,7 +6,7 @@ use reviewer_github::{LineStart, RepoRef, ThreadAnchor};
 
 use super::outbox::{self, OutboxPlan};
 use super::{PreviewComment, PreviewPlacement, PublishRequest, ReviewEvent};
-use crate::drafts::Draft;
+use crate::drafts::{Draft, DraftId};
 use crate::follow::RevisionInfo;
 use crate::outbox::OutboxItem;
 
@@ -24,12 +24,30 @@ pub(super) struct Plan {
     pub drafts: Vec<Draft>,
     /// Queued replies (W3), resolve actions (W7) and comments (W8) (ticket 18).
     pub outbox: OutboxPlan,
-    /// A review is started and submitted (W1, W4): it has threads, replies or a summary, or it
-    /// approves. Without one only queued resolve actions and comments go out.
+    /// The review itself has something from here: threads, replies or a summary, or it
+    /// approves. Without one only queued resolve actions and comments go out, unless your pending
+    /// review on GitHub holds comments to submit.
     pub review: bool,
 }
 
+impl Plan {
+    /// A plan that sends nothing (what's left once a send took its plan back).
+    pub fn empty() -> Self {
+        Plan {
+            commit_oid: String::new(),
+            threads: Vec::new(),
+            body: String::new(),
+            comments: Vec::new(),
+            drafts: Vec::new(),
+            outbox: outbox::plan(Vec::new()),
+            review: false,
+        }
+    }
+}
+
 pub(super) struct PlannedThread {
+    /// The draft it comes from: once the thread is on GitHub, the draft goes.
+    pub draft: DraftId,
     pub path: String,
     pub anchor: ThreadAnchor,
     pub body: String,
@@ -85,6 +103,7 @@ pub(super) fn plan(
                 };
                 comments.push(preview(draft, placement, &body));
                 threads.push(PlannedThread {
+                    draft: draft.id,
                     path: draft.path.clone(),
                     anchor: normalized(anchor),
                     body,

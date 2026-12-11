@@ -8,8 +8,9 @@
 //!    reloads its details (R6), conversation (R8, R9) and review threads (R7). When the head,
 //!    base or base branch of an open PR moved, it also fetches the PR into
 //!    `refs/reviewer/pr/<N>/` and records the next revision (`refs/reviewer/pr/<N>/rev/<n>`), so
-//!    earlier revisions stay readable after a force-push. It then checks for your pending review
-//!    on the PR (R10) and adopts it ([`crate::adopt`], ticket 19);
+//!    earlier revisions stay readable after a force-push. Your pending review's comments come with
+//!    the threads ([`crate::pending`]); while a move of it waits for triage, R10 brings over what
+//!    was added to the old review ([`crate::adopt`], story 237);
 //! 3. when one PR is refreshed ([`Core::sync_followed_pull_request`]: its header's Refresh, ⌘R,
 //!    after publishing), downloads the images and videos its comments link that aren't on this
 //!    machine yet (R13, then each file from its signed link; [`crate::attachments`]). The
@@ -268,9 +269,10 @@ impl Core {
                 }
                 match self.sync_changed(target, &snapshot, &now) {
                     Ok(Some(synced)) => {
-                        // Your pending review on github.com, adopted (ticket 19, `crate::adopt`).
+                        // A move of your pending review waiting for triage (story 237,
+                        // `crate::adopt`); its comments came with the threads (R7).
                         if let Err(error) =
-                            self.check_pending_review(target.repository_id, target.number)
+                            self.sync_pending_move(target.repository_id, target.number)
                         {
                             report.problems.push(problem(
                                 target.repository_id,

@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{AdoptedReview, Import, Imported};
 use crate::drafts::DraftId;
 use crate::error::{CoreError, Result};
-use crate::outbox::{OutboxItemId, insert_imported_reply};
+use crate::outbox::insert_imported_reply;
 use crate::registry::RepositoryId;
 
 fn followed_pr_id(conn: &Connection, repository_id: RepositoryId, number: u64) -> Result<i64> {
@@ -111,31 +111,6 @@ pub(super) fn imported_comments(
     rows.map(|row| Ok(row?)).collect()
 }
 
-/// The drafts and outbox items imported from the adopted review that are still here.
-pub(super) fn imported_here(
-    conn: &Connection,
-    repository_id: RepositoryId,
-    number: u64,
-) -> Result<(Vec<DraftId>, Vec<OutboxItemId>)> {
-    let mut stmt = conn.prepare(
-        "SELECT c.draft_id, c.outbox_item_id
-           FROM adopted_review_comments c
-           JOIN followed_pull_requests f ON f.id = c.followed_pr_id
-          WHERE f.repository_id = ?1 AND f.number = ?2",
-    )?;
-    let rows = stmt.query_map(params![repository_id.0, number as i64], |row| {
-        Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?))
-    })?;
-    let mut drafts = Vec::new();
-    let mut items = Vec::new();
-    for row in rows {
-        let (draft, item) = row?;
-        drafts.extend(draft.map(DraftId));
-        items.extend(item.map(OutboxItemId));
-    }
-    Ok((drafts, items))
-}
-
 /// Stores what an import found, in one transaction: each comment is claimed once, so a check
 /// running alongside never imports it twice. Returns what was created.
 pub(super) fn insert(
@@ -149,7 +124,9 @@ pub(super) fn insert(
     let mut imported = Imported::default();
     for import in imports {
         let comment_id = match import {
-            Import::Draft { comment_id, .. } | Import::Reply { comment_id, .. } => *comment_id,
+            Import::Draft { comment_id, .. }
+            | Import::Reply { comment_id, .. }
+            | Import::Append { comment_id, .. } => *comment_id,
         };
         let claimed = tx.execute(
             "INSERT INTO adopted_review_comments (followed_pr_id, comment_id) VALUES (?1, ?2)
@@ -160,10 +137,27 @@ pub(super) fn insert(
             continue;
         }
         let (draft, item) = match import {
+            Import::Append {
+                thread_comment_id,
+                body,
+                ..
+            } => {
+                // The draft the thread became, if it's still here; the reply's row records none,
+                // so the draft counts once.
+                tx.execute(
+                    "UPDATE drafts SET body = body || ?3
+                      WHERE id = (SELECT draft_id FROM adopted_review_comments
+                                   WHERE followed_pr_id = ?1 AND comment_id = ?2)",
+                    params![followed_pr_id, thread_comment_id, format!("\n\n{body}")],
+                )?;
+                imported.appended += 1;
+                (None, None)
+            }
             Import::Draft {
                 revision,
                 anchor,
                 body,
+                folded,
                 ..
             } => {
                 let anchor = serde_json::to_string(anchor)
@@ -175,6 +169,13 @@ pub(super) fn insert(
                 )?;
                 let id = DraftId(tx.last_insert_rowid());
                 imported.drafts.push(id);
+                for reply in folded {
+                    tx.execute(
+                        "INSERT INTO adopted_review_comments (followed_pr_id, comment_id)
+                         VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+                        params![followed_pr_id, reply],
+                    )?;
+                }
                 (Some(id.0), None)
             }
             Import::Reply {

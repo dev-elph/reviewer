@@ -1,7 +1,9 @@
-//! The publisher (spec: user stories 74–80; Implementation Decisions › Publisher, Drafts and
-//! outbox; catalog operations R5, R10, W1, W2, W4, W5; ticket 17): every draft of a followed PR
-//! goes out as **one** GitHub review with a summary and Comment, Approve or Request changes.
-//! This is the first feature that writes to GitHub.
+//! The publisher (spec: user stories 74–80, 234–238; Implementation Decisions › Publisher,
+//! Drafts and outbox; catalog operations R5, R10, W1–W5; tickets 17, 19): your drafts go to
+//! GitHub inside **your pending review**, and Publish submits it as **one** review with a summary
+//! and Comment, Approve or Request changes. **Add to pending review** does the same without the
+//! submit (story 234): the comments wait there, seen only by you, until the review is submitted
+//! here or on github.com.
 //!
 //! **What is sent** ([`Core::publish_preview`] shows exactly this, offline):
 //! - line, range and suggestion drafts inside the diff become line threads at
@@ -14,11 +16,15 @@
 //! - drafts turned into general PR comments during triage ([`Draft::general`], ticket 16) are
 //!   appended to the summary too, quoted and linked at the revision they were written on.
 //!
-//! **Before anything is written** ([`Core::publish_review`]) the publish is refused, with a
-//! [`PublishError`] saying why, when:
+//! The summary only exists when submitting, so Add to pending review leaves those last two kinds
+//! as drafts.
+//!
+//! **Before anything is written** ([`Core::publish_review`], [`Core::add_to_pending_review`])
+//! the send is refused, with a [`PublishError`] saying why, when:
 //! - drafts wait for triage ([`Draft::needs_triage`]): the review moved to another revision and
 //!   re-anchoring couldn't carry them over on its own (ticket 16). The UI offers triage;
-//! - there's nothing to send (no comment and no summary, except for an approval);
+//! - there's nothing to send (Publish: no comment, no summary and no pending comments, except for
+//!   an approval; Add to pending review: no thread and no queued reply);
 //! - Approve or Request changes is asked for on your own PR (GitHub refuses those);
 //! - GitHub can't be reached;
 //! - the PR moved on GitHub (one R5 poll): its head, its base branch, or its base when that
@@ -26,31 +32,33 @@
 //!   The error names where it is now and the recorded revision to move to, if a sync already
 //!   fetched it. Moving there ([`Core::move_to_revision`]) re-anchors the drafts; those it can't
 //!   carry over need triage before publishing;
-//! - your pending review on github.com (R10) changed since it was last imported: comments added
-//!   there are imported first (drafts and queued replies), or it was submitted there and the
-//!   copies of its comments are removed, so the publish stops for a look at the preview (ticket
-//!   19, [`crate::adopt`]).
+//! - Publish only: your pending review on GitHub (R10) holds comments the preview didn't show
+//!   (added elsewhere since the threads were read), or it's gone (submitted or discarded on
+//!   github.com). The threads are read again, so the preview shows what would go.
 //!
-//! **A pending review already on the PR** (R10; GitHub allows one per user per PR): one this app
-//! started (the audit log has its W1) is a leftover of a publish that couldn't clean up, and is
-//! deleted (W5) first. One you started on github.com is **adopted** ([`crate::adopt`]): its
-//! comments were imported as drafts and queued replies, so it is deleted (W5) right before W1 and
-//! they go out in the new review with the rest. Should the publish fail after that, they are still
-//! here, as ordinary drafts and replies.
+//! **Your pending review** (R10; GitHub allows one per person per PR; [`crate::pending`]) is
+//! continued, wherever it was started: threads and replies are added to it. With none, W1 starts
+//! one at the pinned head. New threads can't join a review started at another commit, so then it
+//! is **moved** first (story 237, [`crate::adopt`]): its comments are imported as drafts and
+//! re-anchored (nothing is sent while some wait for triage), it is deleted (W5), and everything
+//! goes into a new one. Should the send fail after that, they are still here, as drafts and
+//! replies.
 //!
-//! **The staged flow**: W1 starts a pending review at the pinned head (invisible to others),
-//! W2 adds each thread to it, W4 submits it with the summary and event. Every write is recorded
-//! in the audit log ([`crate::audit`]) by the GitHub client's write observer, scoped to the PR.
+//! **The staged flow**: [W5, W1 when moving, or W1 when there's none], then W2 for each thread,
+//! W3 for each queued reply, and W4 to submit (Publish only). Every write is recorded in the audit
+//! log ([`crate::audit`]) by the GitHub client's write observer, scoped to the PR.
 //!
-//! **Failures.** A step that fails with a retryable error (offline, timeout, rate limit, 5xx) is
-//! retried once, after checking with R10 that the first attempt didn't land with its answer
-//! lost (so a retry never duplicates a comment). If the publish still can't complete, W5 deletes
-//! the pending review so nothing is left on GitHub, and every draft is kept for another try. If
-//! W5 fails too, the error says a pending review may be left (invisible to others). A W4 whose
+//! **Failures** (story 238). A step that fails with a retryable error (offline, timeout, rate
+//! limit, 5xx) is retried once, after checking with R10 that the first attempt didn't land with
+//! its answer lost (so a retry never duplicates a comment, and never takes one the review held
+//! before for its own). There is no rollback: pending comments are seen only by you, so what got
+//! there stays there, and its drafts and replies leave this machine; the rest stays for another
+//! try, which adds it to the same review. Only a review the attempt itself started and left empty
+//! is deleted (W5). A W4 that fails leaves the review pending with everything in it; one whose
 //! answer was lost is confirmed through R10 and R8 rather than retried blindly.
 //!
-//! **Success** deletes the published drafts (a draft edited while publishing is kept), and the
-//! caller syncs the PR so the new threads show (the app wakes its background sync).
+//! **Success** deletes the drafts sent (a draft edited while sending is kept), and the caller
+//! syncs the PR so the new threads and pending comments show (the app wakes its background sync).
 //!
 //! **The outbox** (ticket 18, [`crate::outbox`], `outbox.rs` here) goes out with the review:
 //! queued replies inside it with W3 after the threads (so the order is W1, W2…, W3…, W4), then
@@ -58,11 +66,14 @@
 //! once it's submitted. Queued replies make a review even without drafts or a summary; resolve
 //! actions, comments and reactions alone go out without one (no W1/W4, no revision check). A W7,
 //! W8 or W10 failing after W4 can't take the review back: [`PublishedReview::partial`] says so,
-//! and those items stay queued. Drafts that need triage still refuse the whole publish, outbox
-//! included.
+//! and those items stay queued. Add to pending review sends only the replies: GitHub has no
+//! pending form of the rest, so they wait for Publish, and a reply's resolve action stays queued
+//! without its reply. Drafts that need triage refuse the whole send, outbox included.
 
 mod outbox;
 mod plan;
+
+use std::collections::HashSet;
 
 pub use outbox::PreviewResolution;
 
@@ -74,13 +85,14 @@ use reviewer_github::{
 use serde::{Deserialize, Serialize};
 
 use crate::Core;
-use crate::adopt::{AdoptedReview, ReplacedReview};
+use crate::adopt::AdoptedReview;
 use crate::attachments::LOCAL_LINK;
 use crate::audit;
 use crate::drafts::{DiffSide, Draft, DraftId, DraftKind};
 use crate::error::{CoreError, ErrorMessage};
 use crate::follow::{FollowedPr, RevisionInfo};
 use crate::outbox::{OutboxItem, OutboxItemId};
+use crate::pending::PendingReviewInfo;
 use crate::registry::{Repository, RepositoryId};
 
 use plan::Plan;
@@ -122,6 +134,7 @@ pub enum PreviewPlacement {
     /// starts with a link to the lines and a quote of them.
     File,
     /// Part of the review summary (W4): the file isn't in the diff, so it can't hold a thread.
+    /// Add to pending review leaves it a draft until Publish.
     Summary,
 }
 
@@ -166,8 +179,11 @@ pub struct PublishPreview {
     /// Why publishing would be refused, as far as this machine can tell (drafts waiting for
     /// triage, nothing to send, approving your own PR). GitHub is checked when publishing.
     pub blocked: Option<PublishFailure>,
-    /// A review is started and submitted (W1…W4). False when only queued resolve actions and
-    /// top-level comments go out.
+    /// Why Add to pending review would be refused, likewise (drafts waiting for triage, no
+    /// thread or reply to add).
+    pub add_blocked: Option<PublishFailure>,
+    /// A review is submitted (W4, after W1 or into your pending review). False when only queued
+    /// resolve actions and top-level comments go out.
     pub starts_review: bool,
     /// Queued replies, sent inside the review after its threads (W3), oldest first.
     pub replies: Vec<OutboxItem>,
@@ -177,9 +193,36 @@ pub struct PublishPreview {
     pub top_level_comments: Vec<OutboxItem>,
     /// Queued reactions, sent once the review is submitted (W10).
     pub reactions: Vec<OutboxItem>,
-    /// Your pending review on github.com, adopted (ticket 19): publishing replaces it with this
-    /// one (W5 before W1), which carries what was imported from it.
+    /// Your pending review on GitHub as the threads last showed it (story 235): what's in it is
+    /// submitted with the rest. When it [`PendingReviewInfo::moves`], new threads move it first.
+    pub pending_review: Option<PendingReviewInfo>,
+    /// A move of your pending review waiting to be sent (story 237): its comments are drafts
+    /// here, and the old review is deleted (W5) before the new one starts.
     pub adopted_review: Option<AdoptedReview>,
+}
+
+/// What Add to pending review did (story 234).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedToPendingReview {
+    pub repository_id: RepositoryId,
+    pub number: u64,
+    /// Your pending review on GitHub.
+    pub review_id: String,
+    /// This send started it (W1): there was none, or it was moved.
+    pub started: bool,
+    /// It was moved to the pinned head first (story 237).
+    pub moved: bool,
+    /// Threads added (W2).
+    pub threads: usize,
+    /// Queued replies added (W3).
+    pub replies: usize,
+    /// Drafts deleted because they're pending comments now.
+    pub drafts_deleted: usize,
+    /// Drafts sent but kept here: edited while sending, or local storage failed to delete them.
+    pub drafts_kept: usize,
+    /// Outbox items that left the outbox because they were sent.
+    pub outbox_sent: usize,
 }
 
 /// A published review.
@@ -224,7 +267,7 @@ pub enum PublishProgress {
     Uploading,
     /// Starting the pending review (W1).
     Starting,
-    /// Deleting your pending review from github.com, which this one replaces (W5, ticket 19).
+    /// Deleting your old pending review to move it to the pinned head (W5, story 237).
     Replacing,
     /// Posting comment `index` of `total` (W2), 1-based.
     Posting { index: usize, total: usize },
@@ -238,7 +281,7 @@ pub enum PublishProgress {
     Commenting { index: usize, total: usize },
     /// Sending queued reaction `index` of `total` (W10), 1-based.
     Reacting { index: usize, total: usize },
-    /// Deleting the pending review after a failure (W5).
+    /// Deleting the empty pending review a failed attempt started (W5).
     RollingBack,
 }
 
@@ -279,21 +322,24 @@ pub enum PublishError {
     #[error("There's nothing to publish: write a summary or add a comment first.")]
     EmptyReview,
 
-    /// Your pending review on github.com changed since it was imported (ticket 19): new comments
-    /// were imported, or it was submitted there. Nothing was sent; the preview needs another look.
+    #[error(
+        "There's nothing to add to your pending review: write a comment or queue a reply first."
+    )]
+    NothingToAdd,
+
+    /// Your pending review on GitHub isn't what the preview showed (comments added elsewhere, or
+    /// it's gone), or moving it waits for triage (story 237). Nothing was sent; the preview needs
+    /// another look.
     #[error("{message}")]
     PendingReviewChanged { message: String },
 
     #[error("You're offline. Drafts stay saved; publish once you're back online.")]
     Offline,
 
-    /// A step failed and the pending review was deleted: nothing is left on GitHub.
+    /// A step failed. `landed`: part of it is in your pending review on GitHub (seen only by
+    /// you), and its drafts and replies left this machine; the rest is kept for another try.
     #[error("{message}")]
-    Failed { message: String },
-
-    /// A step failed and deleting the pending review failed too.
-    #[error("{message}")]
-    RollbackFailed { message: String },
+    Failed { message: String, landed: bool },
 
     /// The submit (W4) may or may not have gone through, and GitHub couldn't be asked which.
     #[error("{message}")]
@@ -311,10 +357,10 @@ impl PublishError {
             Self::DraftsNeedTriage { .. } => "drafts_need_triage",
             Self::OwnPullRequest => "own_pull_request",
             Self::EmptyReview => "empty_review",
+            Self::NothingToAdd => "nothing_to_add",
             Self::PendingReviewChanged { .. } => "pending_review_changed",
             Self::Offline => "offline",
             Self::Failed { .. } => "publish_failed",
-            Self::RollbackFailed { .. } => "rollback_failed",
             Self::Unconfirmed { .. } => "publish_unconfirmed",
             Self::Core(error) => error.code(),
         }
@@ -330,8 +376,9 @@ pub struct PublishFailure {
     pub message: String,
     /// Set for `revision_moved`: where the PR is now, for "Move to `f00ba12`".
     pub moved_to: Option<Box<MovedTo>>,
-    /// A pending review may be left on GitHub (invisible to others).
-    pub pending_review_left: bool,
+    /// Part of what was sent is in your pending review on GitHub (seen only by you): refresh the
+    /// PR to show it.
+    pub in_pending_review: bool,
 }
 
 impl From<&PublishError> for PublishFailure {
@@ -343,7 +390,7 @@ impl From<&PublishError> for PublishFailure {
                 PublishError::RevisionMoved { moved_to, .. } => Some(Box::new(moved_to.clone())),
                 _ => None,
             },
-            pending_review_left: matches!(error, PublishError::RollbackFailed { .. }),
+            in_pending_review: matches!(error, PublishError::Failed { landed: true, .. }),
         }
     }
 }
@@ -360,7 +407,7 @@ impl From<ErrorMessage> for PublishFailure {
             code: error.code,
             message: error.message,
             moved_to: None,
-            pending_review_left: false,
+            in_pending_review: false,
         }
     }
 }
@@ -407,9 +454,10 @@ impl Target {
 }
 
 impl Core {
-    /// Exactly what [`Core::publish_review`] would send for `request` now: the threads with their
-    /// anchors and bodies, the summary and the event, and what would stop it as far as this
-    /// machine can tell. Works offline; nothing reaches GitHub.
+    /// Exactly what [`Core::publish_review`] would send for `request` now (and, apart from the
+    /// summary, what [`Core::add_to_pending_review`] would): the threads with their anchors and
+    /// bodies, the summary and the event, your pending review, and what would stop either as far
+    /// as this machine can tell. Works offline; nothing reaches GitHub.
     pub fn publish_preview(
         &self,
         repository_id: RepositoryId,
@@ -419,14 +467,23 @@ impl Core {
         let target = self.publish_target(repository_id, number)?;
         let plan = target.plan(request);
         let own_pull_request = target.is_own(self.viewer_login()?.as_deref());
-        let blocked = self
+        let pending_review = self.pending_review(repository_id, number)?;
+        let read_only = self
             .ensure_writable()
             .err()
-            .map(|error| PublishFailure::from(&PublishError::Core(error)))
-            .or_else(|| {
-                local_refusal(&target, &plan, request, own_pull_request)
-                    .map(|error| PublishFailure::from(&error))
-            });
+            .map(|error| PublishFailure::from(&PublishError::Core(error)));
+        let blocked = read_only.clone().or_else(|| {
+            local_refusal(
+                &target,
+                &plan,
+                request,
+                own_pull_request,
+                pending_review.as_ref(),
+            )
+            .map(|error| PublishFailure::from(&error))
+        });
+        let add_blocked = read_only
+            .or_else(|| add_refusal(&target, &plan).map(|error| PublishFailure::from(&error)));
         Ok(PublishPreview {
             repository_id,
             number,
@@ -436,17 +493,20 @@ impl Core {
             comments: plan.comments,
             own_pull_request,
             blocked,
-            starts_review: plan.review,
+            add_blocked,
+            starts_review: plan.review || pending_review.is_some(),
             replies: plan.outbox.replies,
             resolutions: plan.outbox.resolutions,
             top_level_comments: plan.outbox.comments,
             reactions: plan.outbox.reactions,
+            pending_review,
             adopted_review: self.adopted_review(repository_id, number)?,
         })
     }
 
-    /// Publishes every draft of a followed PR as one review: see the module docs. The caller
-    /// syncs the PR afterwards so the new threads show.
+    /// Publishes every draft of a followed PR as one review, in your pending review with
+    /// whatever it holds: see the module docs. The caller syncs the PR afterwards so the new
+    /// threads show.
     pub fn publish_review(
         &self,
         repository_id: RepositoryId,
@@ -466,7 +526,7 @@ impl Core {
     ) -> Result<PublishedReview> {
         // Read-only credentials can't write: refuse before anything is sent (ticket 31).
         self.ensure_writable()?;
-        // One publish at a time: a second "Publish" waits, then finds the drafts gone.
+        // One send at a time: a second "Publish" waits, then finds the drafts gone.
         let _publishing = self
             .publish_lock
             .lock()
@@ -474,11 +534,13 @@ impl Core {
         let target = self.publish_target(repository_id, number)?;
         let plan = target.plan(request);
         let stored_login = self.viewer_login()?;
+        let pending_here = self.pending_review(repository_id, number)?;
         if let Some(refusal) = local_refusal(
             &target,
             &plan,
             request,
             target.is_own(stored_login.as_deref()),
+            pending_here.as_ref(),
         ) {
             return Err(refusal);
         }
@@ -487,18 +549,10 @@ impl Core {
         let _audit = audit::scope(&target.repository.full_name, number);
         progress(PublishProgress::Checking);
         let snapshot = self.remote_snapshot(&pr)?;
-        // Images and videos pasted into what's sent go up first (story 194): nothing else is
-        // written until GitHub has them.
-        let mut plan = plan;
-        self.upload_plan_attachments(&target.repository, &mut plan, &mut *progress)?;
-        // Sends queued resolve actions and comments after the review (ticket 18).
-        let mut sender = self.outbox_sender(repository_id, number, &pr)?;
 
-        // Only queued resolve actions and comments: no review to start, so neither the pinned
-        // revision nor a pending review matters.
-        let mut submitted = None;
-        if plan.review {
-            self.check_revision(&target, &snapshot)?;
+        // Only queued resolve actions and comments, and no pending review to submit: no review,
+        // so neither the pinned revision nor a pending review matters.
+        let (plan, sent) = if plan.review || pending_here.is_some() {
             if stored_login.is_none() && request.event != ReviewEvent::Comment {
                 // Never asked yet (R1): ask now, since GitHub refuses these on your own PR.
                 let viewer = self
@@ -510,55 +564,57 @@ impl Core {
                     return Err(PublishError::OwnPullRequest);
                 }
             }
-            let planned = (
-                plan.drafts.iter().map(|draft| draft.id).collect::<Vec<_>>(),
-                plan.outbox
-                    .items
-                    .iter()
-                    .map(|item| item.id)
-                    .collect::<Vec<_>>(),
-            );
-            let replaced =
-                self.clear_leftover_review(repository_id, &pr, &planned, &mut *progress)?;
+            let mut sent = self.send(
+                target,
+                plan,
+                Finish::Submit(request),
+                pending_here.as_ref(),
+                &pr,
+                &snapshot,
+                &mut *progress,
+            )?;
+            let plan = std::mem::replace(&mut sent.plan, Plan::empty());
+            (plan, Some(sent))
+        } else {
+            let mut plan = plan;
+            // Images and videos pasted into what's sent go up first (story 194).
+            self.upload_plan_attachments(&target.repository, &mut plan, true, &mut *progress)?;
+            (plan, None)
+        };
 
-            let mut run = Run {
-                github: self.github.as_ref(),
-                pr: &pr,
-                review_id: None,
-                threads_posted: Vec::new(),
-                replies_posted: Vec::new(),
-                progress: &mut *progress,
-            };
-            // Once the adopted review was deleted, a failure says its comments are still here.
-            let published = run.publish(&snapshot.id, &plan, request);
-            submitted = Some(published.map_err(|error| match &replaced {
-                Some(replaced) => replaced.note(error),
-                None => error,
-            })?);
-        }
-
-        let published: Vec<&Draft> = plan.drafts.iter().collect();
-        let drafts_deleted = self.delete_published_drafts(&published).unwrap_or(0);
-
-        // What can only follow the review: queued resolve actions (W7) and comments (W8).
+        // What can only follow the review: queued resolve actions (W7), comments (W8) and
+        // reactions (W10).
+        let mut sender = self.outbox_sender(repository_id, number, &pr)?;
         let after = outbox::send_after_review(&mut sender, &snapshot.id, &plan.outbox, progress);
         // What GitHub says the reacted comments carry now shows at once (best effort: the next
         // sync catches up anyway).
         for reactions in &after.reacted {
             let _ = self.save_reactions(repository_id, number, reactions);
         }
-        if submitted.is_none()
+        if sent.is_none()
             && let Some(message) = outbox::nothing_sent(number, &after)
         {
-            return Err(PublishError::Failed { message });
+            return Err(PublishError::Failed {
+                message,
+                landed: false,
+            });
         }
         let outbox_sent = self
             .settle_outbox(&outbox::settled(&plan.outbox, &after))
             .unwrap_or(0);
-        let review = submitted.is_some();
-        let (review_id, url) = match submitted {
-            Some(submitted) => (Some(submitted.review_id), submitted.url),
-            None => (None, after.url.clone()),
+        let review = sent.is_some();
+        let (review_id, url, threads, drafts_deleted, drafts_kept) = match sent {
+            Some(sent) => {
+                let submitted = sent.submitted;
+                (
+                    submitted.as_ref().map(|s| s.review_id.clone()),
+                    submitted.and_then(|s| s.url),
+                    sent.threads,
+                    sent.drafts_deleted,
+                    sent.drafts_kept,
+                )
+            }
+            None => (None, after.url.clone(), 0, 0, 0),
         };
         Ok(PublishedReview {
             repository_id,
@@ -566,9 +622,9 @@ impl Core {
             review_id,
             url,
             event: request.event,
-            threads: plan.threads.len(),
+            threads,
             drafts_deleted,
-            drafts_kept: published.len() - drafts_deleted,
+            drafts_kept,
             replies: if review { plan.outbox.replies.len() } else { 0 },
             resolutions: after.resolved,
             top_level_comments: after.commented,
@@ -578,21 +634,306 @@ impl Core {
         })
     }
 
+    /// Adds every draft that can be a thread, and every queued reply, to your pending review on a
+    /// followed PR without submitting it (story 234): see the module docs. The caller syncs the PR
+    /// afterwards so they show as pending comments.
+    pub fn add_to_pending_review(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+    ) -> Result<AddedToPendingReview> {
+        self.add_to_pending_review_with_progress(repository_id, number, &mut |_| {})
+    }
+
+    /// [`Core::add_to_pending_review`], reporting each step to `progress` as it starts.
+    pub fn add_to_pending_review_with_progress(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        progress: &mut dyn FnMut(PublishProgress),
+    ) -> Result<AddedToPendingReview> {
+        self.ensure_writable()?;
+        let _publishing = self
+            .publish_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let target = self.publish_target(repository_id, number)?;
+        let plan = target.plan(&Finish::Pending.request());
+        if let Some(refusal) = add_refusal(&target, &plan) {
+            return Err(refusal);
+        }
+        let pr = target.pr_ref();
+        let _audit = audit::scope(&target.repository.full_name, number);
+        progress(PublishProgress::Checking);
+        let snapshot = self.remote_snapshot(&pr)?;
+        let pending_here = self.pending_review(repository_id, number)?;
+        let sent = self.send(
+            target,
+            plan,
+            Finish::Pending,
+            pending_here.as_ref(),
+            &pr,
+            &snapshot,
+            progress,
+        )?;
+        let outbox_sent = self
+            .settle_outbox(&outbox::landed(&sent.plan.outbox, &sent.landed_replies))
+            .unwrap_or(0);
+        Ok(AddedToPendingReview {
+            repository_id,
+            number,
+            review_id: sent.review_id.unwrap_or_default(),
+            started: sent.started,
+            moved: sent.moved,
+            threads: sent.threads,
+            replies: sent.replies,
+            drafts_deleted: sent.drafts_deleted,
+            drafts_kept: sent.drafts_kept,
+            outbox_sent,
+        })
+    }
+
+    /// The review part of a send (see the module docs): the revision check, R10, a move if one
+    /// is needed, the uploads, then W1 (unless continuing), W2…, W3… and, for Publish, W4.
+    /// `pending_here` is your pending review as the threads last showed it. On failure, what got
+    /// into the pending review leaves this machine (drafts deleted, replies settled) before the
+    /// error returns; on success that is the caller's (for Publish, after the outbox's writes).
+    #[allow(clippy::too_many_arguments)]
+    fn send(
+        &self,
+        target: Target,
+        plan: Plan,
+        finish: Finish<'_>,
+        pending_here: Option<&PendingReviewInfo>,
+        pr: &PrRef,
+        snapshot: &PrSnapshot,
+        progress: &mut dyn FnMut(PublishProgress),
+    ) -> Result<Sent> {
+        let repository_id = target.pr.repository_id;
+        let number = pr.number;
+        self.check_revision(&target, snapshot)?;
+        let destination = self.destination(&target, &plan, finish, pending_here, pr)?;
+        // A move turned the old review's comments into drafts: they go out with the rest.
+        let (target, mut plan) = match &destination {
+            Destination::Moved { .. } => {
+                let target = self.publish_target(repository_id, number)?;
+                let plan = target.plan(&finish.request());
+                (target, plan)
+            }
+            _ => (target, plan),
+        };
+        // Images and videos pasted into what's sent go up first (story 194): nothing else is
+        // written until GitHub has them.
+        self.upload_plan_attachments(&target.repository, &mut plan, finish.submits(), progress)?;
+        let replaced = match &destination {
+            Destination::Moved { review_id } => {
+                progress(PublishProgress::Replacing);
+                delete_pending(self.github.as_ref(), pr, review_id).map_err(|error| {
+                    PublishError::Failed {
+                        message: format!(
+                            "Couldn't move your pending review on #{number} to the revision you're on ({error}). Nothing new was sent, and its comments are drafts here: try again in a moment."
+                        ),
+                        landed: false,
+                    }
+                })?;
+                Some(self.moved_review_deleted(repository_id, number, review_id))
+            }
+            _ => None,
+        };
+
+        let (existing, threads_before, replies_before) = match destination {
+            Destination::Existing {
+                review_id,
+                threads,
+                replies,
+            } => (Some(review_id), threads, replies),
+            _ => (None, Vec::new(), Vec::new()),
+        };
+        let mut run = Run {
+            github: self.github.as_ref(),
+            pr,
+            review_id: None,
+            started: false,
+            threads_posted: threads_before,
+            replies_posted: replies_before,
+            landed_drafts: Vec::new(),
+            landed_replies: Vec::new(),
+            progress,
+        };
+        let staged = match run.stage(&snapshot.id, &plan, finish, existing) {
+            Ok(submitted) => Ok(submitted),
+            Err(Staged::Failed(failure)) => Err(run.failed(*failure, finish, &plan)),
+            Err(Staged::Unconfirmed(message)) => Err(PublishError::Unconfirmed { message }),
+        };
+        let Run {
+            review_id,
+            started,
+            landed_drafts,
+            landed_replies,
+            ..
+        } = run;
+        match staged {
+            Ok(submitted) => {
+                // Publish sends every draft (some in the summary); Add to pending review, those
+                // that became threads.
+                let sent: Vec<&Draft> = plan
+                    .drafts
+                    .iter()
+                    .filter(|draft| finish.submits() || landed_drafts.contains(&draft.id))
+                    .collect();
+                let drafts_deleted = self.delete_published_drafts(&sent).unwrap_or(0);
+                Ok(Sent {
+                    review_id,
+                    started,
+                    moved: replaced.is_some(),
+                    submitted,
+                    threads: plan.threads.len(),
+                    replies: plan.outbox.replies.len(),
+                    drafts_deleted,
+                    drafts_kept: sent.len() - drafts_deleted,
+                    landed_replies,
+                    plan,
+                })
+            }
+            Err(error) => {
+                // What got there is a pending comment now, seen only by you: it leaves here, and
+                // shows with the threads (read again; best effort, the next sync catches up).
+                let landed: Vec<&Draft> = plan
+                    .drafts
+                    .iter()
+                    .filter(|draft| landed_drafts.contains(&draft.id))
+                    .collect();
+                let _ = self.delete_published_drafts(&landed);
+                let _ = self.settle_outbox(&outbox::landed(&plan.outbox, &landed_replies));
+                if matches!(error, PublishError::Failed { landed: true, .. }) {
+                    let now = crate::sync::rfc3339(std::time::SystemTime::now());
+                    let _ = self.fetch_threads(pr).and_then(|threads| {
+                        self.save_threads(repository_id, number, &threads, &now)
+                    });
+                }
+                Err(match &replaced {
+                    Some(replaced) => replaced.note(error),
+                    None => error,
+                })
+            }
+        }
+    }
+
+    /// R10, then where the send writes: a new review, your pending review continued, or your
+    /// pending review moved to the pinned head (its comments imported as drafts first; story
+    /// 237). For Publish, a pending review that isn't what the preview showed stops the send
+    /// (nothing written) after the threads are read again.
+    fn destination(
+        &self,
+        target: &Target,
+        plan: &Plan,
+        finish: Finish<'_>,
+        pending_here: Option<&PendingReviewInfo>,
+        pr: &PrRef,
+    ) -> Result<Destination> {
+        let repository_id = target.pr.repository_id;
+        let number = pr.number;
+        let pending = self
+            .github
+            .pending_review(pr)
+            .map_err(|error| refused("check for your pending review on GitHub", &error))?;
+        // A move waiting for triage catches up first: what was added to the old review comes
+        // over, or the move is released when that review is gone.
+        if self.adopted_review(repository_id, number)?.is_some() {
+            self.continue_move(repository_id, pr, pending.as_ref())?;
+        }
+        let moving = self.adopted_review(repository_id, number)?.is_some();
+        let Some(pending) = pending else {
+            if finish.submits() && pending_here.is_some() {
+                let _ = self.follow_pending_review(repository_id, pr, None);
+                return Err(PublishError::PendingReviewChanged {
+                    message: format!(
+                        "Your pending review on #{number} isn't on GitHub any more: it was submitted or discarded there. Nothing was sent: look your review over again, then publish."
+                    ),
+                });
+            }
+            return Ok(Destination::New);
+        };
+        // GitHub anchors a pending review's threads to the commit it was started at.
+        let elsewhere = pending
+            .commit_oid
+            .as_deref()
+            .is_some_and(|commit| !commit.eq_ignore_ascii_case(&plan.commit_oid));
+        if moving || (elsewhere && !plan.threads.is_empty()) {
+            self.move_pending_review(repository_id, pr, &pending)?;
+            return Ok(Destination::Moved {
+                review_id: pending.id,
+            });
+        }
+        if finish.submits() {
+            let known: HashSet<String> = self
+                .cached_review_threads(repository_id, number)?
+                .into_iter()
+                .flat_map(|thread| thread.comments)
+                .map(|comment| comment.id)
+                .collect();
+            let unseen = pending
+                .threads
+                .iter()
+                .flat_map(|thread| &thread.comments)
+                .filter(|comment| comment.review_id.as_deref() == Some(pending.id.as_str()))
+                .filter(|comment| !known.contains(&comment.id))
+                .count();
+            if unseen > 0 {
+                let _ = self.follow_pending_review(repository_id, pr, Some(&pending));
+                let comments = if unseen == 1 {
+                    "a comment added elsewhere since Reviewer last read it: it shows now".to_owned()
+                } else {
+                    format!(
+                        "{unseen} comments added elsewhere since Reviewer last read it: they show now"
+                    )
+                };
+                return Err(PublishError::PendingReviewChanged {
+                    message: format!(
+                        "Your pending review on #{number} has {comments}. Nothing was sent: look your review over again, then publish."
+                    ),
+                });
+            }
+        }
+        Ok(Destination::Existing {
+            threads: pending
+                .new_threads()
+                .map(|thread| thread.id.clone())
+                .collect(),
+            replies: pending
+                .replies()
+                .map(|(_, comment)| comment.id.clone())
+                .collect(),
+            review_id: pending.id,
+        })
+    }
+
     /// Uploads the files waiting on this Mac that the plan's bodies link, and links GitHub's
     /// copies instead ([`Core::upload_local_attachments`]).
+    /// Only the threads and replies when the review isn't submitted (`submits` false): nothing
+    /// else is sent then.
     fn upload_plan_attachments(
         &self,
         repository: &Repository,
         plan: &mut Plan,
+        submits: bool,
         progress: &mut dyn FnMut(PublishProgress),
     ) -> crate::Result<()> {
-        let mut bodies: Vec<&mut String> = vec![&mut plan.body];
+        let mut bodies: Vec<&mut String> = Vec::new();
+        if submits {
+            bodies.push(&mut plan.body);
+        }
         bodies.extend(plan.threads.iter_mut().map(|thread| &mut thread.body));
+        let comments: &mut [OutboxItem] = if submits {
+            &mut plan.outbox.comments
+        } else {
+            &mut []
+        };
         bodies.extend(
             plan.outbox
                 .replies
                 .iter_mut()
-                .chain(plan.outbox.comments.iter_mut())
+                .chain(comments.iter_mut())
                 .filter_map(|item| item.body.as_mut()),
         );
         if bodies.iter().any(|body| body.contains(LOCAL_LINK)) {
@@ -696,76 +1037,43 @@ impl Core {
         };
         check().unwrap_or(false)
     }
-
-    /// R10 before W1: GitHub allows one pending review per PR. A leftover of an earlier publish
-    /// from this app is deleted (W5). Otherwise ticket 19 takes over ([`crate::adopt`]): one you
-    /// started on github.com is adopted and deleted (W5) so that this review replaces it, carrying
-    /// what was imported from it. `planned` holds the drafts and outbox items this publish sends.
-    fn clear_leftover_review(
-        &self,
-        repository_id: RepositoryId,
-        pr: &PrRef,
-        planned: &(Vec<DraftId>, Vec<OutboxItemId>),
-        progress: &mut dyn FnMut(PublishProgress),
-    ) -> Result<Option<ReplacedReview>> {
-        let number = pr.number;
-        let pending = self
-            .github
-            .pending_review(pr)
-            .map_err(|error| refused("check for a pending review on GitHub", &error))?;
-        let leftover = match &pending {
-            Some(pending) => self
-                .store
-                .with(|conn| audit::started_here(conn, &pending.id))?,
-            None => false,
-        };
-        let Some(pending) = pending.as_ref().filter(|_| leftover) else {
-            return self.replace_adopted_review(
-                repository_id,
-                pr,
-                pending.as_ref(),
-                planned,
-                progress,
-            );
-        };
-        delete_pending(self.github.as_ref(), pr, &pending.id).map_err(|error| {
-            PublishError::Failed {
-                message: format!(
-                    "A pending review left on #{number} by an earlier publish couldn't be removed ({error}). Nothing new was sent, and your drafts are kept: try again in a moment."
-                ),
-            }
-        })?;
-        Ok(None)
-    }
 }
 
-/// Refusals this machine can tell on its own (the preview shows them too).
-fn local_refusal(
-    target: &Target,
-    plan: &Plan,
-    request: &PublishRequest,
-    own_pull_request: bool,
-) -> Option<PublishError> {
-    // Every draft that isn't on the pinned revision (and isn't a general comment) waits for
-    // triage: moving re-anchors the rest.
+/// Drafts wait for triage: every draft that isn't on the pinned revision (and isn't a general
+/// comment) does, since moving re-anchors the rest.
+fn triage_refusal(target: &Target) -> Option<PublishError> {
     let waiting = target
         .drafts
         .iter()
         .filter(|draft| draft.needs_triage)
         .count();
-    if waiting > 0 {
-        return Some(PublishError::DraftsNeedTriage {
-            count: waiting,
-            pinned: short(&target.pr.pinned_revision.head_oid).to_owned(),
-        });
+    (waiting > 0).then(|| PublishError::DraftsNeedTriage {
+        count: waiting,
+        pinned: short(&target.pr.pinned_revision.head_oid).to_owned(),
+    })
+}
+
+/// Refusals of Publish this machine can tell on its own (the preview shows them too).
+/// `pending`: your pending review as the threads last showed it.
+fn local_refusal(
+    target: &Target,
+    plan: &Plan,
+    request: &PublishRequest,
+    own_pull_request: bool,
+    pending: Option<&PendingReviewInfo>,
+) -> Option<PublishError> {
+    if let Some(refusal) = triage_refusal(target) {
+        return Some(refusal);
     }
     if own_pull_request && request.event != ReviewEvent::Comment {
         return Some(PublishError::OwnPullRequest);
     }
     // A review needs something in it unless it approves; without one, queued resolve actions
     // and comments still go out on their own (but Request changes needs a review).
-    let review_content =
-        !plan.threads.is_empty() || !plan.outbox.replies.is_empty() || !plan.body.trim().is_empty();
+    let review_content = !plan.threads.is_empty()
+        || !plan.outbox.replies.is_empty()
+        || !plan.body.trim().is_empty()
+        || pending.is_some();
     if !review_content
         && request.event != ReviewEvent::Approve
         && (request.event == ReviewEvent::RequestChanges || !plan.outbox.after_review())
@@ -775,16 +1083,112 @@ fn local_refusal(
     None
 }
 
-/// The staged writes of one publish, and what it has created so far (for the rollback).
+/// Refusals of Add to pending review this machine can tell on its own.
+fn add_refusal(target: &Target, plan: &Plan) -> Option<PublishError> {
+    if let Some(refusal) = triage_refusal(target) {
+        return Some(refusal);
+    }
+    if plan.threads.is_empty() && plan.outbox.replies.is_empty() {
+        return Some(PublishError::NothingToAdd);
+    }
+    None
+}
+
+/// What a send does with the review once its threads and replies are in.
+#[derive(Clone, Copy)]
+enum Finish<'r> {
+    /// Publish: submit it (W4) with this summary and event.
+    Submit(&'r PublishRequest),
+    /// Add to pending review: leave it pending (story 234).
+    Pending,
+}
+
+impl Finish<'_> {
+    fn submits(&self) -> bool {
+        matches!(self, Finish::Submit(_))
+    }
+
+    /// The request the plan is worked out for (Add to pending review has no summary).
+    fn request(&self) -> PublishRequest {
+        match self {
+            Finish::Submit(request) => (*request).clone(),
+            Finish::Pending => PublishRequest {
+                body: String::new(),
+                event: ReviewEvent::Comment,
+            },
+        }
+    }
+
+    /// "Couldn't {doing} on #7…".
+    fn doing(&self) -> &'static str {
+        match self {
+            Finish::Submit(_) => "publish your review",
+            Finish::Pending => "add to your pending review",
+        }
+    }
+
+    /// "…: {again} to add them."
+    fn again(&self) -> &'static str {
+        match self {
+            Finish::Submit(_) => "publish again",
+            Finish::Pending => "try again",
+        }
+    }
+}
+
+/// The review a send writes into.
+enum Destination {
+    /// None on GitHub: W1 starts one at the pinned head.
+    New,
+    /// Your pending review, continued. `threads` and `replies` are what it held before (thread
+    /// and comment ids), never taken for a write whose answer was lost.
+    Existing {
+        review_id: String,
+        threads: Vec<String>,
+        replies: Vec<String>,
+    },
+    /// Your pending review, moved (story 237): its comments are drafts now; W5 deletes it, then
+    /// W1 starts a new one.
+    Moved { review_id: String },
+}
+
+/// What the review part of a send did.
+struct Sent {
+    /// What was sent; the outbox's writes after the review use it.
+    plan: Plan,
+    /// The review written into.
+    review_id: Option<String>,
+    /// W1 started it.
+    started: bool,
+    /// The old pending review was moved (W5 before W1).
+    moved: bool,
+    /// W4's answer, for Publish.
+    submitted: Option<Submitted>,
+    threads: usize,
+    replies: usize,
+    drafts_deleted: usize,
+    drafts_kept: usize,
+    /// Queued replies that went into the review (W3).
+    landed_replies: Vec<OutboxItemId>,
+}
+
+/// The staged writes of one send, and what got into the pending review so far.
 struct Run<'a> {
     github: &'a (dyn GitHub + Send + Sync),
     pr: &'a PrRef,
     /// The pending review, once W1 answered (or R10 found it).
     review_id: Option<String>,
-    /// Threads created so far, so a reconciliation never takes one for another.
+    /// W1 of this send started it.
+    started: bool,
+    /// Threads of the review (there before, or created so far), so a reconciliation never takes
+    /// one for another.
     threads_posted: Vec<String>,
-    /// Queued replies posted so far (W3), likewise.
+    /// Replies of the review (there before, or posted so far), likewise.
     replies_posted: Vec<String>,
+    /// Drafts whose threads are in the review now.
+    landed_drafts: Vec<DraftId>,
+    /// Queued replies in the review now.
+    landed_replies: Vec<OutboxItemId>,
     progress: &'a mut dyn FnMut(PublishProgress),
 }
 
@@ -803,27 +1207,25 @@ struct Submitted {
 }
 
 impl Run<'_> {
-    fn publish(
-        &mut self,
-        pull_request_id: &str,
-        plan: &Plan,
-        request: &PublishRequest,
-    ) -> Result<Submitted> {
-        match self.stage(pull_request_id, plan, request) {
-            Ok(submitted) => Ok(submitted),
-            Err(Staged::Failed(failure)) => Err(self.roll_back(*failure)),
-            Err(Staged::Unconfirmed(message)) => Err(PublishError::Unconfirmed { message }),
-        }
-    }
-
+    /// W1 (unless continuing `existing`), W2 for each thread, W3 for each queued reply, then W4
+    /// for Publish.
     fn stage(
         &mut self,
         pull_request_id: &str,
         plan: &Plan,
-        request: &PublishRequest,
-    ) -> Result<Submitted, Staged> {
-        (self.progress)(PublishProgress::Starting);
-        let review_id = self.start(pull_request_id, &plan.commit_oid)?;
+        finish: Finish<'_>,
+        existing: Option<String>,
+    ) -> Result<Option<Submitted>, Staged> {
+        let review_id = match existing {
+            Some(review_id) => {
+                self.review_id = Some(review_id.clone());
+                review_id
+            }
+            None => {
+                (self.progress)(PublishProgress::Starting);
+                self.start(pull_request_id, &plan.commit_oid)?
+            }
+        };
 
         let total = plan.threads.len();
         for (index, thread) in plan.threads.iter().enumerate() {
@@ -840,17 +1242,24 @@ impl Run<'_> {
             let step = format!("posting comment {} of {total}", index + 1);
             let thread_id = self.add_thread(&input, &step)?;
             self.threads_posted.push(thread_id);
+            self.landed_drafts.push(thread.draft);
         }
 
         // Queued replies (ticket 18), inside the review after its threads.
         self.add_replies(&review_id, &plan.outbox.replies)?;
 
-        (self.progress)(PublishProgress::Submitting);
-        self.submit(&SubmitReview {
-            review_id,
-            event: request.event.into(),
-            body: plan.body.clone(),
-        })
+        match finish {
+            Finish::Pending => Ok(None),
+            Finish::Submit(request) => {
+                (self.progress)(PublishProgress::Submitting);
+                self.submit(&SubmitReview {
+                    review_id,
+                    event: request.event.into(),
+                    body: plan.body.clone(),
+                })
+                .map(Some)
+            }
+        }
     }
 
     /// W1, retried once on a retryable failure unless R10 shows the first attempt landed.
@@ -876,6 +1285,7 @@ impl Run<'_> {
         match started {
             Ok(review_id) => {
                 self.review_id = Some(review_id.clone());
+                self.started = true;
                 Ok(review_id)
             }
             Err(error) => Err(Staged::failed(step, error)),
@@ -961,7 +1371,7 @@ impl Run<'_> {
                         url: Some(review.url),
                     }),
                     None => Err(Staged::Unconfirmed(format!(
-                        "GitHub stopped answering while submitting your review on #{} ({error}), and Reviewer couldn't confirm whether it went through. Check the PR on GitHub before publishing again; your drafts are kept.",
+                        "GitHub stopped answering while submitting your review on #{} ({error}), and Reviewer couldn't confirm whether it went through. Check the PR on GitHub before publishing again: your comments are in that review, submitted or still pending.",
                         self.pr.number
                     ))),
                 }
@@ -972,71 +1382,74 @@ impl Run<'_> {
         }
     }
 
-    /// W5 after a failed step, so nothing is left visible; the error says how it ended.
-    fn roll_back(&mut self, failure: StepFailure) -> PublishError {
-        (self.progress)(PublishProgress::RollingBack);
+    /// The error for a failed step. Nothing is rolled back (story 238): what got into the pending
+    /// review stays there. Only a review this send started and left empty is deleted (W5).
+    fn failed(&mut self, failure: StepFailure, finish: Finish<'_>, plan: &Plan) -> PublishError {
+        let number = self.pr.number;
         let what = format!(
-            "Couldn't publish your review on #{}: {} failed ({}).",
-            self.pr.number, failure.step, failure.error
+            "Couldn't {} on #{number}: {} failed ({}).",
+            finish.doing(),
+            failure.step,
+            failure.error
         );
-        let review_id = match &self.review_id {
-            Some(id) => Some(id.clone()),
-            // W1 failed: an attempt may still have landed. None existed before, so any pending
-            // review now is ours.
-            None => match self.github.pending_review(self.pr) {
-                Ok(pending) => pending.map(|pending| pending.id),
-                Err(error) => {
-                    return PublishError::RollbackFailed {
-                        message: format!(
-                            "{what} Reviewer couldn't check whether a pending review was started ({error}). A pending review may be left on GitHub; it's invisible to others, and you can discard it on the PR's page. Your drafts are kept."
-                        ),
-                    };
-                }
-            },
-        };
-        let Some(review_id) = review_id else {
+        if failure.submitting {
             return PublishError::Failed {
                 message: format!(
-                    "{what} Nothing was left on GitHub, and your drafts are kept: publish again when you're ready."
+                    "{what} Everything is in your pending review on GitHub, which only you see: publish again to submit it, or submit it on github.com."
                 ),
+                landed: true,
             };
-        };
-        let deleted = if failure.submitting {
-            // Not pending any more could mean submitted here: only W5's own answer counts.
-            retry_once(|| {
-                self.github.delete_review(&DeleteReview {
-                    review_id: review_id.clone(),
-                })
-            })
-        } else {
-            delete_pending(self.github, self.pr, &review_id)
-        };
-        match deleted {
-            Ok(()) => PublishError::Failed {
+        }
+        let landed = self.landed_drafts.len() + self.landed_replies.len();
+        if landed > 0 {
+            let total = plan.threads.len() + plan.outbox.replies.len();
+            let comments = if total == 1 { "comment" } else { "comments" };
+            return PublishError::Failed {
                 message: format!(
-                    "{what} The half-made review was deleted, so nothing is left on GitHub, and your drafts are kept: publish again when you're ready."
+                    "{what} {landed} of {total} {comments} are in your pending review on GitHub now, seen only by you; the rest are still here: {} to add them.",
+                    finish.again()
                 ),
-            },
-            // A submit whose answer was lost may have gone through, and then it can't be
-            // deleted: say that it's unknown rather than that something is pending.
-            Err(error) if failure.submitting => PublishError::Unconfirmed {
-                message: format!(
-                    "{what} Reviewer couldn't confirm whether it went through, nor remove it ({error}). Check #{} on GitHub before publishing again; your drafts are kept.",
-                    self.pr.number
-                ),
-            },
-            Err(error) => PublishError::RollbackFailed {
-                message: format!(
-                    "{what} Deleting the half-made review failed too ({error}), so a pending review may be left on GitHub; it's invisible to others. Your drafts are kept, and Reviewer removes it before your next publish."
-                ),
-            },
+                landed: true,
+            };
+        }
+        // Nothing got in. A review this send started is left empty: it goes. When W1 failed, an
+        // attempt may still have landed with its answer lost. Either way R10 must show it
+        // holding nothing: a pending review someone else (a tool working as you) filled
+        // meanwhile is never deleted.
+        let mut note = String::new();
+        if self.started || self.review_id.is_none() {
+            const LEFT: &str = " An empty pending review may be left on GitHub; only you see it, and your next try adds to it.";
+            match self.github.pending_review(self.pr) {
+                Ok(Some(pending))
+                    if self
+                        .review_id
+                        .as_ref()
+                        .is_none_or(|review_id| *review_id == pending.id)
+                        && !holds_comments(&pending) =>
+                {
+                    (self.progress)(PublishProgress::RollingBack);
+                    if delete_pending(self.github, self.pr, &pending.id).is_err() {
+                        note = LEFT.to_owned();
+                    }
+                }
+                Ok(_) => {}
+                Err(_) if self.started => note = LEFT.to_owned(),
+                Err(_) => {}
+            }
+        }
+        PublishError::Failed {
+            message: format!(
+                "{what} Nothing was added to GitHub, and your drafts are kept: {} when you're ready.{note}",
+                finish.again()
+            ),
+            landed: false,
         }
     }
 }
 
 /// How the staged writes ended, short of success.
 enum Staged {
-    /// Roll back. (Boxed: a GitHub error can carry a JSON value, which makes it large.)
+    /// A step failed. (Boxed: a GitHub error can carry a JSON value, which makes it large.)
     Failed(Box<StepFailure>),
     /// W4's outcome is unknown and GitHub says the review isn't pending: don't touch it.
     Unconfirmed(String),
@@ -1058,6 +1471,15 @@ impl Staged {
             submitting: true,
         }))
     }
+}
+
+/// Whether a pending review holds any comment of its own.
+fn holds_comments(pending: &PendingReview) -> bool {
+    pending
+        .threads
+        .iter()
+        .flat_map(|thread| &thread.comments)
+        .any(|comment| comment.review_id.as_deref() == Some(pending.id.as_str()))
 }
 
 /// W5 for a pending review, retried once. When GitHub's answer is an error, R10 tells whether

@@ -151,7 +151,7 @@ fn following_fetches_the_threads_and_places_them_on_the_pinned_revision() {
         .add_thread(&r, NewThread::file(SERVICE, "Split this file?"));
     s.github
         .add_thread(&r, line(OLD, 5, "Who still imports this?").left());
-    // The viewer's own pending review is a draft on GitHub, not a thread to show.
+    // The viewer's own pending review shows too, marked pending (story 235).
     let pending = s
         .github
         .start_pending_review_on_web(&r, &s.fx.pr_head(pr), "");
@@ -182,9 +182,26 @@ fn following_fetches_the_threads_and_places_them_on_the_pinned_revision() {
         [
             "Who still imports this?",
             "Split this file?",
+            "Unsent",
             "Why retry here?",
             "Whole function?",
         ]
+    );
+    let unsent = find(&threads, "Unsent");
+    assert!(unsent.pending && unsent.comments[0].pending);
+    assert!(!unsent.comments[0].is_new);
+    assert!(unsent.viewer_can_reply);
+    assert!(!unsent.viewer_can_resolve && !unsent.viewer_can_unresolve);
+    assert_eq!(
+        unsent.comments[0].review_id.as_deref(),
+        Some(pending.as_str())
+    );
+    assert!(
+        threads
+            .placed
+            .iter()
+            .filter(|t| t.id != unsent.id)
+            .all(|t| !t.pending && t.comments.iter().all(|c| !c.pending))
     );
 
     let retry = find(&threads, "Why retry here?");

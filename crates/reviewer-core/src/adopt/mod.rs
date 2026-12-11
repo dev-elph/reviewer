@@ -1,37 +1,36 @@
-//! Adopting a pending review started on github.com (spec: user story 78; Implementation
-//! Decisions › Publisher (pending review on GitHub); catalog operations R8, R10, W5; ticket 19).
+//! Moving your pending review to the pinned head (spec: user story 237; catalog operations R8,
+//! R10, W5). Until 2026-12-11 (ticket 19) every pending review started on github.com was adopted
+//! this way; now one is shown and continued as it is ([`crate::pending`]), and only a move
+//! imports it.
 //!
-//! GitHub allows one pending review per user per PR, so a review you started on the website would
-//! stand in the way of publishing from Reviewer. Instead of refusing, Reviewer adopts it: your
-//! comments end up in one review.
+//! GitHub anchors a pending review's comments to the commit it was started at, so new threads
+//! can't join it once the review moved to a newer revision. Adding to it then (Add to pending
+//! review, or Publish) **moves** it: its comments come over as drafts, re-anchored onto the pinned
+//! revision, and the publisher deletes it (W5) and sends everything in a new one at the pinned
+//! head ([`crate::publisher`]). While a move waits (for triage), the review is **adopted**: its
+//! imported comments are hidden from the threads, and what is added to it meanwhile is imported
+//! too.
 //!
-//! - **Detect.** [`Core::check_pending_review`] asks GitHub (R10) for your pending review on a
-//!   followed PR. Sync runs it for every PR it finds changed, the review dialog when it opens, and
-//!   publishing right before it writes ([`crate::publisher`]). A pending review this app started
-//!   (the audit log has its W1) is never adopted: it's a leftover the publisher deletes.
 //! - **Import.** Each comment that starts a thread becomes a draft marked imported
-//!   ([`crate::Draft::imported`]). It is anchored with `reviewer-anchor` on the commit it was
-//!   written against (the review's commit): exactly on a recorded revision with that head, or on
-//!   that commit's own three-dot diff when it never was a recorded revision (the PR is fetched the
-//!   way sync fetches when the commit isn't in the clone), or from the comment's diff hunk when the
-//!   commit can't be read (force-pushed away before Reviewer saw it). A draft written elsewhere than
-//!   the pinned revision is then re-anchored onto it by the drafts' re-anchoring (ticket 16):
-//!   carried drafts are placed at once, probable and orphaned ones wait for triage like any draft
-//!   after a move.
-//! - **Replies** the review adds to existing threads become queued outbox replies (ticket 18,
-//!   [`crate::outbox`]), sent inside the new review (W3).
+//!   ([`crate::Draft::imported`]), with the replies inside its own thread appended to it (a draft
+//!   is one comment). It is anchored with `reviewer-anchor` on the commit it was written against
+//!   (the review's commit): exactly on a recorded revision with that head, or on that commit's own
+//!   three-dot diff when it never was a recorded revision (the PR is fetched the way sync fetches
+//!   when the commit isn't in the clone), or from the comment's diff hunk when the commit can't be
+//!   read (force-pushed away before Reviewer saw it). It is then re-anchored onto the pinned
+//!   revision by the drafts' re-anchoring (ticket 16): carried drafts are placed at once, probable
+//!   and orphaned ones wait for triage like any draft after a move.
+//! - **Replies** the review adds to other people's threads become queued outbox replies (ticket
+//!   18, [`crate::outbox`]), sent inside the new review (W3).
 //! - **Idempotent.** The adopted review's id and every imported comment's id are stored: checking
-//!   again only imports comments added on the website since, and never brings back a draft or
-//!   reply deleted here.
+//!   again only imports comments added since, and never brings back a draft or reply deleted here.
 //! - **Gone.** When GitHub has no pending review of yours any more (deleted on the website), the
 //!   adoption is released: what was imported stays, as ordinary drafts and replies. If the review
 //!   was submitted there instead (R8 shows it under the same id), its comments are on GitHub now,
 //!   so the copies that weren't edited here are removed rather than published twice.
-//! - **Publish** ([`Core::replace_adopted_review`], from the publisher's R10 step): the adopted
-//!   review is deleted (W5) right before W1, and what was imported goes out with the rest. If its
-//!   comments changed since the last check (new ones imported now, or it was submitted on the
-//!   website), the publish stops before writing anything, so the preview shows what changed. Once
-//!   W5 went through, the adoption is released: a publish failing after that leaves the imported
+//! - **Sending** ([`Core::move_pending_review`], from the publisher's R10 step): what's new is
+//!   imported; if a draft waits for triage nothing is sent. Otherwise the publisher deletes the old
+//!   review (W5) and the adoption is released: a send failing after that leaves the imported
 //!   drafts and replies here, and its message says so.
 
 mod store;
@@ -40,17 +39,15 @@ use std::collections::BTreeSet;
 
 use reviewer_anchor::{Anchor, RevisionRef, RevisionView, Subject, ThreadLocation};
 use reviewer_git as git;
-use reviewer_github::{PendingReview, PrRef, RepoRef, ReviewComment, ReviewState, ReviewThread};
+use reviewer_github::{PendingReview, PrRef, ReviewComment, ReviewState, ReviewThread};
 use serde::Serialize;
 
 use crate::Core;
-use crate::audit;
 use crate::drafts::DraftId;
 use crate::error::Result;
 use crate::follow::{FollowedPr, RevisionInfo};
-use crate::github::github_failure;
 use crate::outbox::OutboxItemId;
-use crate::publisher::{PublishError, PublishProgress, delete_pending};
+use crate::publisher::PublishError;
 use crate::registry::RepositoryId;
 
 /// The revision number an imported draft is stored on when the commit it was written against
@@ -82,14 +79,22 @@ pub struct AdoptedReview {
     pub checked_at: String,
 }
 
-/// What one check for your pending review did.
+/// What one check of your pending review did ([`Core::check_pending_review`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingReviewCheck {
-    /// The adopted review after the check; `None` when GitHub has none of yours.
+    /// Your pending review after the check, as the threads now show it.
+    pub pending: Option<crate::pending::PendingReviewInfo>,
+    /// Its comments had changed on GitHub (added, edited or deleted elsewhere): the threads were
+    /// read again.
+    pub refreshed: bool,
+    /// The review being moved (story 237) after the check; `None` when no move waits.
     pub adopted: Option<AdoptedReview>,
     /// Drafts this check imported (comments starting a thread).
     pub imported_drafts: u32,
+    /// Replies inside the review's own threads added since their drafts were imported: appended
+    /// to those drafts.
+    pub appended: u32,
     /// Queued replies this check imported (comments on existing threads).
     pub imported_replies: u32,
     /// Of the imported drafts, those waiting for triage: written on another revision, and
@@ -101,12 +106,6 @@ pub struct PendingReviewCheck {
     /// It was submitted on github.com: imported drafts and replies that weren't edited here were
     /// removed, since their comments are on GitHub now.
     pub removed: u32,
-}
-
-impl PendingReviewCheck {
-    fn imported(&self) -> u32 {
-        self.imported_drafts + self.imported_replies
-    }
 }
 
 /// The adopted review a publish deleted (W5) to replace it.
@@ -124,18 +123,16 @@ impl ReplacedReview {
             n => format!(" Its {n} comments are"),
         };
         let note = if comments.is_empty() {
-            " Your pending review from github.com was already deleted to make way for this one; it held no comments, so nothing is lost.".to_owned()
+            " Your old pending review was already deleted to move it to this revision; it held no comments, so nothing is lost.".to_owned()
         } else {
             format!(
-                " Your pending review from github.com was already deleted to make way for this one.{comments} still here as drafts and queued replies, so nothing is lost."
+                " Your old pending review was already deleted to move it to this revision.{comments} still here as drafts and queued replies, so nothing is lost."
             )
         };
         match error {
-            PublishError::Failed { message } => PublishError::Failed {
+            PublishError::Failed { message, landed } => PublishError::Failed {
                 message: message + &note,
-            },
-            PublishError::RollbackFailed { message } => PublishError::RollbackFailed {
-                message: message + &note,
+                landed,
             },
             PublishError::Unconfirmed { message } => PublishError::Unconfirmed {
                 message: message + &note,
@@ -147,11 +144,20 @@ impl ReplacedReview {
 
 /// Something to import, as stored.
 pub(super) enum Import<'a> {
-    /// A comment starting a thread: a draft on revision `revision`, at `anchor`.
+    /// A comment starting a thread: a draft on revision `revision`, at `anchor`, its body
+    /// followed by the review's replies inside that thread (`folded`, claimed with it).
     Draft {
         comment_id: &'a str,
+        folded: Vec<&'a str>,
         revision: u32,
         anchor: Box<Anchor>,
+        body: String,
+    },
+    /// A reply inside a thread the review starts, imported after the thread was: appended to the
+    /// draft its first comment (`thread_comment_id`) became.
+    Append {
+        comment_id: &'a str,
+        thread_comment_id: &'a str,
         body: &'a str,
     },
     /// A reply to an existing thread: a queued outbox reply.
@@ -167,6 +173,8 @@ pub(super) enum Import<'a> {
 pub(super) struct Imported {
     pub drafts: Vec<DraftId>,
     pub replies: Vec<OutboxItemId>,
+    /// Replies appended to drafts imported before.
+    pub appended: u32,
 }
 
 impl Core {
@@ -182,66 +190,102 @@ impl Core {
             .with(|conn| store::load(conn, repository_id, number))
     }
 
-    /// Asks GitHub for your pending review on a followed PR (R10) and adopts it: see the module
-    /// docs. Needs GitHub; writes nothing there.
-    pub fn check_pending_review(
+    /// The ids of the pending comments a move brought over as drafts: hidden from the threads
+    /// while it waits.
+    pub(crate) fn moving_pending_comments(
         &self,
         repository_id: RepositoryId,
         number: u64,
-    ) -> Result<PendingReviewCheck> {
-        let repository = self.repository(repository_id)?;
-        let pr = RepoRef::new(&repository.owner, &repository.name).pr(number);
-        let pending = self
-            .github
-            .pending_review(&pr)
-            .map_err(|error| github_failure("check for your pending review on GitHub", &error))?;
-        self.adopt(repository_id, &pr, pending.as_ref())
+    ) -> Result<std::collections::HashSet<String>> {
+        self.store
+            .with(|conn| store::imported_comments(conn, repository_id, number))
     }
 
-    /// The publisher's R10 step when the pending review there (if any) isn't a leftover of this
-    /// app's: see the module docs. `planned` holds the drafts and outbox items the publish sends.
-    /// Returns the adopted review it deleted (W5), if there was one.
-    pub(crate) fn replace_adopted_review(
+    /// The sync's step for a changed PR: while a move of your pending review waits, R10 brings
+    /// over what was added to the old review (or releases the move when it's gone). Nothing
+    /// otherwise: the pending comments came with the threads.
+    pub(crate) fn sync_pending_move(&self, repository_id: RepositoryId, number: u64) -> Result<()> {
+        if self.adopted_review(repository_id, number)?.is_none() {
+            return Ok(());
+        }
+        let pr = self.pr_ref(repository_id, number)?;
+        let pending = self.github.pending_review(&pr).map_err(|error| {
+            crate::github::github_failure("check your pending review on GitHub", &error)
+        })?;
+        self.continue_move(repository_id, &pr, pending.as_ref())?;
+        Ok(())
+    }
+
+    /// A move waiting on PR `pr` (an adopted review) catches up with `pending` (R10's answer):
+    /// what was added to the old review is imported, or the adoption is released when that review
+    /// is gone. See the module docs.
+    pub(crate) fn continue_move(
         &self,
         repository_id: RepositoryId,
         pr: &PrRef,
         pending: Option<&PendingReview>,
-        planned: &(Vec<DraftId>, Vec<OutboxItemId>),
-        progress: &mut dyn FnMut(PublishProgress),
-    ) -> Result<Option<ReplacedReview>, PublishError> {
+    ) -> Result<PendingReviewCheck> {
         let number = pr.number;
-        let check = self.adopt(repository_id, pr, pending)?;
-        // Imported but not in this publish: a check running alongside got there first.
-        let (drafts, replies) = self
-            .store
-            .with(|conn| store::imported_here(conn, repository_id, number))?;
-        let unplanned = drafts.iter().filter(|id| !planned.0.contains(id)).count()
-            + replies.iter().filter(|id| !planned.1.contains(id)).count();
-        if check.imported() > 0 || check.removed > 0 || unplanned > 0 {
+        let Some(adopted) = self.adopted_review(repository_id, number)? else {
+            return Ok(PendingReviewCheck::default());
+        };
+        if pending.is_some_and(|review| review.id == adopted.review_id) {
+            return self.adopt(repository_id, pr, pending);
+        }
+        // Gone (or another one started since): the move is over.
+        let check = PendingReviewCheck {
+            removed: self.release_gone(repository_id, pr, &adopted)?,
+            released: true,
+            ..PendingReviewCheck::default()
+        };
+        Ok(check)
+    }
+
+    /// The publisher's step when new comments must join `pending`, your pending review started at
+    /// another commit than the pinned head (or a move already waits): its comments are imported as
+    /// drafts and re-anchored onto the pinned revision. Refused, with nothing sent, while a draft
+    /// waits for triage. The publisher then deletes the old review ([`Core::moved_review_deleted`]
+    /// after its W5) and sends everything in a new one.
+    pub(crate) fn move_pending_review(
+        &self,
+        repository_id: RepositoryId,
+        pr: &PrRef,
+        pending: &PendingReview,
+    ) -> Result<PendingReviewCheck, PublishError> {
+        let check = self.adopt(repository_id, pr, Some(pending))?;
+        let waiting = self
+            .pull_request_drafts(repository_id, pr.number)?
+            .iter()
+            .filter(|draft| draft.needs_triage)
+            .count();
+        if waiting > 0 {
             return Err(PublishError::PendingReviewChanged {
-                message: changed_message(number, &check, unplanned as u32),
+                message: moving_message(pr.number, pending, &check, waiting),
             });
         }
-        let Some(adopted) = check.adopted else {
-            return Ok(None);
-        };
-        progress(PublishProgress::Replacing);
-        delete_pending(self.github.as_ref(), pr, &adopted.review_id).map_err(|error| {
-            PublishError::Failed {
-                message: format!(
-                    "Couldn't replace your pending review from github.com on #{number} ({error}). Nothing new was sent, and your drafts are kept: try again in a moment."
-                ),
-            }
-        })?;
-        // Gone from GitHub: what was imported from it goes out with this review, and stays here as
-        // ordinary drafts and replies if the publish fails. The next check would release it
-        // anyway, so a storage failure here changes nothing.
+        Ok(check)
+    }
+
+    /// The old review of a move is gone (the publisher's W5 went through): the adoption is
+    /// released, so what was imported stays as ordinary drafts and replies if the send fails, and
+    /// its comments leave the cached threads.
+    pub(crate) fn moved_review_deleted(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        review_id: &str,
+    ) -> ReplacedReview {
+        let comments = self
+            .adopted_review(repository_id, number)
+            .ok()
+            .flatten()
+            .map_or(0, |adopted| adopted.comments);
+        // The next sync would catch up anyway, so storage failing here changes nothing.
         let _ = self
             .store
-            .with(|conn| store::release(conn, repository_id, number, &adopted.review_id, false));
-        Ok(Some(ReplacedReview {
-            comments: adopted.comments,
-        }))
+            .with(|conn| store::release(conn, repository_id, number, review_id, false));
+        let _ = self.forget_review_comments(repository_id, number, review_id);
+        ReplacedReview { comments }
     }
 
     /// Adopts `pending` (R10's answer) on PR `pr`: releases a review adopted before that isn't
@@ -254,17 +298,6 @@ impl Core {
     ) -> Result<PendingReviewCheck> {
         let number = pr.number;
         let followed = self.followed_pull_request(repository_id, number)?;
-        // One this app started is a leftover of a publish, which the publisher deletes.
-        let pending = match pending {
-            Some(review)
-                if self
-                    .store
-                    .with(|conn| audit::started_here(conn, &review.id))? =>
-            {
-                None
-            }
-            other => other,
-        };
         let mut check = PendingReviewCheck::default();
         if let Some(adopted) = self.adopted_review(repository_id, number)?
             && pending.is_none_or(|review| review.id != adopted.review_id)
@@ -329,11 +362,19 @@ impl Core {
                     .is_some_and(|first| !seen.contains(&first.id))
             })
             .collect();
-        let replies: Vec<(&ReviewThread, &ReviewComment)> = pending
+        // Replies inside the review's own threads join their thread's draft (a draft is one
+        // comment); replies to other threads become queued replies.
+        let own_thread = |thread: &ReviewThread| {
+            thread
+                .comments
+                .first()
+                .is_some_and(|first| first.review_id.as_deref() == Some(pending.id.as_str()))
+        };
+        let (inside, replies): (Vec<_>, Vec<_>) = pending
             .replies()
             .filter(|(_, reply)| !seen.contains(&reply.id))
-            .collect();
-        if threads.is_empty() && replies.is_empty() {
+            .partition(|(thread, _)| own_thread(thread));
+        if threads.is_empty() && replies.is_empty() && inside.is_empty() {
             return Ok(());
         }
 
@@ -342,15 +383,34 @@ impl Core {
         } else {
             self.source_anchors(repository_id, followed, pending, &threads)?
         };
-        let mut imports = Vec::with_capacity(threads.len() + replies.len());
+        let mut imports = Vec::with_capacity(threads.len() + replies.len() + inside.len());
         for (thread, (revision, anchor)) in threads.iter().zip(anchors) {
             let first = &thread.comments[0];
+            let mut body = body_of(first).to_owned();
+            let mut folded = Vec::new();
+            for (_, reply) in inside.iter().filter(|(t, _)| t.id == thread.id) {
+                body.push_str("\n\n");
+                body.push_str(body_of(reply));
+                folded.push(reply.id.as_str());
+            }
             imports.push(Import::Draft {
                 comment_id: &first.id,
+                folded,
                 revision,
                 anchor: Box::new(anchor),
-                body: body_of(first),
+                body,
             });
+        }
+        // Replies inside threads imported before: appended to the draft each thread became.
+        for (thread, reply) in &inside {
+            let first = &thread.comments[0];
+            if seen.contains(&first.id) {
+                imports.push(Import::Append {
+                    comment_id: &reply.id,
+                    thread_comment_id: &first.id,
+                    body: body_of(reply),
+                });
+            }
         }
         for (thread, reply) in &replies {
             imports.push(Import::Reply {
@@ -377,6 +437,7 @@ impl Core {
             let _ = self.reanchor_drafts(repository_id, number, pinned, &moving, None);
         }
         check.imported_drafts = imported.drafts.len() as u32;
+        check.appended = imported.appended;
         check.imported_replies = imported.replies.len() as u32;
         check.needs_triage = imported
             .drafts
@@ -551,40 +612,43 @@ fn body_of(comment: &ReviewComment) -> &str {
     }
 }
 
-/// Why a publish stopped because your pending review on github.com changed.
-fn changed_message(number: u64, check: &PendingReviewCheck, unplanned: u32) -> String {
-    let mut message = String::new();
-    if check.removed > 0 {
-        let copies = if check.removed == 1 {
-            "the copy of 1 comment".to_owned()
+/// Why a send stopped while moving your pending review (story 237): drafts wait for triage,
+/// among them comments of the old review that couldn't be carried over.
+fn moving_message(
+    number: u64,
+    pending: &PendingReview,
+    check: &PendingReviewCheck,
+    waiting: usize,
+) -> String {
+    let started = pending
+        .commit_oid
+        .as_deref()
+        .map(|commit| format!(" was started at `{}`", short(commit)))
+        .unwrap_or_default();
+    let mut message = format!(
+        "Your pending review on #{number}{started}, before the PR moved, so new comments can't join it there: Reviewer moves it to the revision you're on."
+    );
+    let imported = check.imported_drafts + check.imported_replies;
+    if imported > 0 {
+        let comments = if imported == 1 {
+            "Its comment is a draft".to_owned()
         } else {
-            format!("the copies of {} comments", check.removed)
+            format!("Its {imported} comments are drafts")
         };
-        message.push_str(&format!(
-            "Your pending review on #{number} was submitted on github.com, so its comments are on GitHub already: Reviewer removed {copies} it had imported. "
-        ));
+        message.push_str(&format!(" {comments} here until it's sent again."));
     }
-    // What this check imported isn't in the publish either: `unplanned` counts it too.
-    let new = check.imported().max(unplanned);
-    if new > 0 {
-        let comments = if new == 1 {
-            "1 new comment".to_owned()
-        } else {
-            format!("{new} new comments")
-        };
-        message.push_str(&format!(
-            "Your pending review on #{number} on github.com had {comments}, imported now."
-        ));
-        match check.needs_triage {
-            0 => message.push(' '),
-            1 => message.push_str(" 1 needs triage: it was written on another revision. "),
-            n => message.push_str(&format!(
-                " {n} need triage: they were written on another revision. "
-            )),
-        }
-    }
-    message.push_str("Nothing was sent: look your review over again, then publish.");
+    let drafts = if waiting == 1 {
+        " 1 draft needs triage first: it couldn't be carried over on its own.".to_owned()
+    } else {
+        format!(" {waiting} drafts need triage first: they couldn't be carried over on their own.")
+    };
+    message.push_str(&drafts);
+    message.push_str(" Nothing was sent: settle them, then send again.");
     message
+}
+
+fn short(oid: &str) -> &str {
+    oid.get(..7).unwrap_or(oid)
 }
 
 #[cfg(test)]
@@ -592,24 +656,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_changed_review_says_what_changed() {
+    fn a_waiting_move_says_why() {
+        let pending = PendingReview {
+            id: "PRR_1".into(),
+            body: String::new(),
+            commit_oid: Some("abcdef0123456789".into()),
+            created_at: String::new(),
+            threads: Vec::new(),
+        };
         let check = PendingReviewCheck {
-            imported_drafts: 1,
+            imported_drafts: 2,
             imported_replies: 1,
-            needs_triage: 1,
             ..PendingReviewCheck::default()
         };
         assert_eq!(
-            changed_message(7, &check, 0),
-            "Your pending review on #7 on github.com had 2 new comments, imported now. 1 needs triage: it was written on another revision. Nothing was sent: look your review over again, then publish."
-        );
-        let check = PendingReviewCheck {
-            removed: 1,
-            ..PendingReviewCheck::default()
-        };
-        assert_eq!(
-            changed_message(7, &check, 0),
-            "Your pending review on #7 was submitted on github.com, so its comments are on GitHub already: Reviewer removed the copy of 1 comment it had imported. Nothing was sent: look your review over again, then publish."
+            moving_message(7, &pending, &check, 1),
+            "Your pending review on #7 was started at `abcdef0`, before the PR moved, so new comments can't join it there: Reviewer moves it to the revision you're on. Its 3 comments are drafts here until it's sent again. 1 draft needs triage first: it couldn't be carried over on its own. Nothing was sent: settle them, then send again."
         );
     }
 }

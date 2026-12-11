@@ -2,8 +2,8 @@
 //!
 //! - Queued **replies** go inside the review with W3 (`pullRequestReviewId` set), after its new
 //!   threads (W2) and before it's submitted (W4). A reply that fails is a step like any other:
-//!   retried once (unless R10 shows it landed), then the review is rolled back (W5) and every
-//!   draft and outbox item stays.
+//!   retried once (unless R10 shows it landed); what got into the pending review before it stays
+//!   there (story 238), and the rest stays queued. Add to pending review sends only these.
 //! - Queued **resolve actions** (W7), **top-level comments** (W8) and **reactions** (W10) can't
 //!   be part of a review: they go out once the review is submitted, or on their own when there's
 //!   no review to submit (nothing but those queued, and no summary). A failure there can't take
@@ -110,6 +110,7 @@ impl Run<'_> {
             let step = format!("posting reply {} of {total}", index + 1);
             let comment_id = self.add_reply(&input, &step)?;
             self.replies_posted.push(comment_id);
+            self.landed_replies.push(reply.id);
         }
         Ok(())
     }
@@ -250,6 +251,25 @@ pub(super) fn settled<'p>(plan: &'p OutboxPlan, after: &AfterReview) -> Vec<Sett
                 OutboxKind::Reply => Some(Settled::Sent { id, updated_at }),
                 _ if after.done.contains(&id) => Some(Settled::Sent { id, updated_at }),
                 _ => None,
+            }
+        })
+        .collect()
+}
+
+/// What became of the queued replies `replies` that got into the pending review without it being
+/// submitted (Add to pending review, or a send that stopped part-way): each leaves the outbox,
+/// except that one carrying a resolve action keeps the action, queued for Publish (GitHub
+/// resolves only what others can see).
+pub(super) fn landed<'p>(plan: &'p OutboxPlan, replies: &[OutboxItemId]) -> Vec<Settled<'p>> {
+    plan.replies
+        .iter()
+        .filter(|item| replies.contains(&item.id))
+        .map(|item| {
+            let (id, updated_at) = (item.id, item.updated_at.as_str());
+            if item.action.is_some() {
+                Settled::ActionLeft { id, updated_at }
+            } else {
+                Settled::Sent { id, updated_at }
             }
         })
         .collect()

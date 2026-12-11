@@ -16,8 +16,8 @@ use reviewer_core::{
 };
 use reviewer_github::fake::NewPullRequest;
 use reviewer_github::{
-    AddReviewThread, DeleteReview, DiffSide, Error as GitHubError, LineStart, OperationId, PrRef,
-    ReviewState, StartReview, SubmitReview, ThreadAnchor, ThreadSubject, WriteRequest,
+    AddReviewThread, DiffSide, Error as GitHubError, LineStart, OperationId, PrRef, ReviewState,
+    StartReview, SubmitReview, ThreadAnchor, ThreadSubject, WriteRequest,
 };
 use reviewer_testkit::{numbered_lines, write};
 use support::review::sync_new_revision;
@@ -735,24 +735,29 @@ fn offline_nothing_is_sent_and_the_drafts_stay() {
 }
 
 #[test]
-fn a_pending_review_started_elsewhere_is_replaced() {
-    // Adopted (ticket 19, see `tests/adopt.rs`): an empty one is simply deleted before W1.
+fn a_pending_review_started_elsewhere_is_continued() {
+    // Story 235: yours, wherever it was started, is added to and submitted (see also
+    // `tests/pending_review.rs`).
     let r = Review::new();
     r.three_threads();
     let head = r.pinned().head_oid;
     let web = r.s.github.start_pending_review_on_web(&r.pr_ref, &head, "");
 
-    r.comment().expect("publish");
-    assert_eq!(r.writes(), vec![W5, W1, W2, W2, W2, W4]);
-    match &r.s.github.writes()[0].request {
-        WriteRequest::DeleteReview(DeleteReview { review_id }) => assert_eq!(review_id, &web),
-        other => panic!("expected the pending review to be replaced first, got {other:?}"),
+    let published = r.comment().expect("publish");
+    assert_eq!(r.writes(), vec![W2, W2, W2, W4]);
+    for write in r.s.github.writes() {
+        match &write.request {
+            WriteRequest::AddReviewThread(thread) => assert_eq!(thread.review_id, web),
+            WriteRequest::SubmitReview(submit) => assert_eq!(submit.review_id, web),
+            other => panic!("unexpected write {other:?}"),
+        }
     }
+    assert_eq!(published.review_id, Some(web));
     assert!(r.drafts().is_empty());
 }
 
 #[test]
-fn a_failed_start_is_retried_once_then_rolled_back() {
+fn a_failed_start_is_retried_once_then_nothing_is_left() {
     // A retryable failure is retried.
     let r = Review::new();
     r.three_threads();
@@ -777,13 +782,18 @@ fn a_failed_start_is_retried_once_then_rolled_back() {
     r.s.github.fail_nth_write(1, retryable());
     r.s.github.fail_nth_write(2, retryable());
     let error = r.comment().unwrap_err();
-    assert!(matches!(error, PublishError::Failed { .. }), "{error:?}");
+    assert!(
+        matches!(error, PublishError::Failed { landed: false, .. }),
+        "{error:?}"
+    );
     assert!(
         error.to_string().contains("starting the review failed"),
         "{error}"
     );
     assert!(
-        error.to_string().contains("Nothing was left on GitHub"),
+        error
+            .to_string()
+            .contains("Nothing was added to GitHub, and your drafts are kept"),
         "{error}"
     );
     assert_eq!(r.writes(), vec![W1, W1]);
@@ -802,7 +812,7 @@ fn a_failed_start_is_retried_once_then_rolled_back() {
 }
 
 #[test]
-fn a_failed_thread_is_retried_once_then_the_review_is_deleted() {
+fn a_failed_thread_is_retried_once_and_what_got_there_stays_pending() {
     for nth in 1..=3 {
         // W1 is write 1, so the nth thread is write nth + 1.
         let write = nth + 1;
@@ -825,8 +835,9 @@ fn a_failed_thread_is_retried_once_then_the_review_is_deleted() {
         assert_eq!(r.s.github.threads_on(&r.pr_ref).len(), 3, "thread {nth}");
         assert!(r.drafts().is_empty());
 
-        // Refused (or failing twice): the pending review is deleted (W5), nothing is visible,
-        // and every draft stays for another try.
+        // Refused (or failing twice): no rollback (story 238). The threads before it stay in
+        // your pending review, seen only by you, and leave the drafts; an empty review this
+        // publish started is deleted (W5).
         for twice in [false, true] {
             let r = Review::new();
             r.three_threads();
@@ -847,36 +858,67 @@ fn a_failed_thread_is_retried_once_then_the_review_is_deleted() {
                     &mut |step| progress.push(step),
                 )
                 .unwrap_err();
-            assert!(matches!(error, PublishError::Failed { .. }), "{error:?}");
+            let message = error.to_string();
             assert!(
-                error
-                    .to_string()
-                    .contains(&format!("posting comment {nth} of 3 failed")),
-                "{error}"
+                message.contains(&format!("posting comment {nth} of 3 failed")),
+                "{message}"
             );
-            assert!(
-                error.to_string().contains("nothing is left on GitHub"),
-                "{error}"
-            );
-            assert_eq!(progress.last(), Some(&PublishProgress::RollingBack));
             let mut expected = vec![W1];
             expected.extend(std::iter::repeat_n(W2, nth + usize::from(twice)));
-            expected.push(W5);
+            if nth == 1 {
+                assert!(
+                    matches!(error, PublishError::Failed { landed: false, .. }),
+                    "{error:?}"
+                );
+                assert!(message.contains("Nothing was added to GitHub"), "{message}");
+                assert_eq!(progress.last(), Some(&PublishProgress::RollingBack));
+                expected.push(W5);
+                r.assert_nothing_on_github();
+            } else {
+                assert!(
+                    matches!(error, PublishError::Failed { landed: true, .. }),
+                    "{error:?}"
+                );
+                assert!(PublishFailure::from(&error).in_pending_review);
+                assert!(
+                    message.contains(&format!(
+                        "{} of 3 comments are in your pending review on GitHub now, seen only by you; the rest are still here: publish again to add them.",
+                        nth - 1
+                    )),
+                    "{message}"
+                );
+                let pending =
+                    r.s.github
+                        .pending_review_of(&r.pr_ref)
+                        .expect("a pending review");
+                assert_eq!(r.s.github.threads_on(&r.pr_ref).len(), nth - 1);
+                assert_eq!(pending.state, ReviewState::Pending);
+                // The threads were read again: what got there shows, as pending comments.
+                let threads = r.core.pull_request_threads(r.id, r.pr).unwrap();
+                assert_eq!(threads.placed.len() + threads.outdated.len(), nth - 1);
+                assert!(threads.placed.iter().all(|thread| thread.pending));
+            }
             assert_eq!(r.writes(), expected, "thread {nth}, twice: {twice}");
-            r.assert_nothing_on_github();
-            assert_eq!(r.drafts().len(), 3);
+            assert_eq!(r.drafts().len(), 3 - (nth - 1));
 
-            // And a retry later goes through.
+            // And a retry later adds the rest to the same review, then submits it.
             r.s.github.clear_log();
-            r.comment().expect("publish again");
-            assert_eq!(r.writes(), vec![W1, W2, W2, W2, W4]);
+            let published = r.comment().expect("publish again");
+            let mut again = if nth == 1 { vec![W1] } else { Vec::new() };
+            again.extend(std::iter::repeat_n(W2, 3 - (nth - 1)));
+            again.push(W4);
+            assert_eq!(r.writes(), again, "thread {nth}, twice: {twice}");
             assert!(r.drafts().is_empty());
+            assert_eq!(r.s.github.threads_on(&r.pr_ref).len(), 3);
+            let reviews = r.s.github.reviews_on(&r.pr_ref);
+            assert_eq!(reviews.len(), 1);
+            assert_eq!(published.review_id, Some(reviews[0].id.clone()));
         }
     }
 }
 
 #[test]
-fn a_failed_submit_is_retried_once_then_the_review_is_deleted() {
+fn a_failed_submit_is_retried_once_then_the_review_stays_pending() {
     // Retried after checking (R10) that the review is still pending.
     let r = Review::new();
     r.three_threads();
@@ -898,62 +940,78 @@ fn a_failed_submit_is_retried_once_then_the_review_is_deleted() {
     assert_eq!(published.url, Some(reviews[0].url.clone()));
     assert!(r.drafts().is_empty());
 
-    // Refused: the pending review is deleted.
+    // Refused: everything stays in the pending review; publishing again submits it.
     let r = Review::new();
     r.three_threads();
     r.s.github
         .fail_nth_write(5, refused("Something went wrong"));
     let error = r.comment().unwrap_err();
-    assert!(matches!(error, PublishError::Failed { .. }), "{error:?}");
     assert!(
-        error.to_string().contains("submitting the review failed"),
+        matches!(error, PublishError::Failed { landed: true, .. }),
+        "{error:?}"
+    );
+    assert!(
+        error.to_string().contains(
+            "submitting the review failed (GitHub GraphQL error: Something went wrong). Everything is in your pending review on GitHub, which only you see: publish again to submit it, or submit it on github.com."
+        ),
         "{error}"
     );
-    assert_eq!(r.writes(), vec![W1, W2, W2, W2, W4, W5]);
-    r.assert_nothing_on_github();
-    assert_eq!(r.drafts().len(), 3);
+    assert_eq!(r.writes(), vec![W1, W2, W2, W2, W4]);
+    assert!(r.s.github.pending_review_of(&r.pr_ref).is_some());
+    assert!(r.drafts().is_empty());
+    let preview = r.preview(ReviewEvent::Comment, "");
+    let pending = preview.pending_review.expect("the pending review shows");
+    assert_eq!((pending.threads, pending.comments), (3, 3));
+    assert_eq!(preview.blocked, None);
+
+    r.s.github.clear_log();
+    r.publish(ReviewEvent::Comment, "").expect("submit it");
+    assert_eq!(r.writes(), vec![W4]);
+    assert_eq!(r.s.github.pending_review_of(&r.pr_ref), None);
+    assert_eq!(r.s.github.threads_on(&r.pr_ref).len(), 3);
 }
 
 #[test]
-fn a_rollback_whose_answer_was_lost_still_counts() {
+fn an_empty_review_whose_delete_answer_was_lost_is_gone() {
     let r = Review::new();
     r.three_threads();
     r.s.github
-        .fail_nth_write(3, refused("line must be part of the diff"));
+        .fail_nth_write(2, refused("line must be part of the diff"));
     // The delete goes through but its answer is lost; the retry finds nothing to delete.
-    r.s.github.fail_nth_write_after_applying(4, lost());
+    r.s.github.fail_nth_write_after_applying(3, lost());
     let error = r.comment().unwrap_err();
-    assert!(matches!(error, PublishError::Failed { .. }), "{error:?}");
-    assert_eq!(r.writes(), vec![W1, W2, W2, W5, W5]);
+    assert!(
+        matches!(error, PublishError::Failed { landed: false, .. }),
+        "{error:?}"
+    );
+    assert!(!error.to_string().contains("may be left"), "{error}");
+    assert_eq!(r.writes(), vec![W1, W2, W5, W5]);
     r.assert_nothing_on_github();
     assert_eq!(r.drafts().len(), 3);
 }
 
 #[test]
-fn a_failed_rollback_says_a_pending_review_may_be_left() {
+fn an_empty_review_that_cant_be_deleted_is_continued_next_time() {
     let r = Review::new();
     r.three_threads();
     r.s.github
-        .fail_nth_write(3, refused("line must be part of the diff"));
+        .fail_nth_write(2, refused("line must be part of the diff"));
     r.s.github
         .fail_always(OperationId::W5, refused("Could not delete the review"));
 
     let error = r.comment().unwrap_err();
-    assert!(
-        matches!(error, PublishError::RollbackFailed { .. }),
-        "{error:?}"
-    );
     let failure = PublishFailure::from(&error);
-    assert_eq!(failure.code, "rollback_failed");
-    assert!(failure.pending_review_left);
+    assert_eq!(failure.code, "publish_failed");
+    assert!(!failure.in_pending_review);
     assert!(
-        failure
-            .message
-            .contains("a pending review may be left on GitHub; it's invisible to others"),
+        failure.message.contains(
+            "An empty pending review may be left on GitHub; only you see it, and your next try adds to it."
+        ),
         "{}",
         failure.message
     );
-    assert_eq!(r.writes(), vec![W1, W2, W2, W5]);
+    // A refusal isn't retried.
+    assert_eq!(r.writes(), vec![W1, W2, W5]);
     let left =
         r.s.github
             .pending_review_of(&r.pr_ref)
@@ -962,17 +1020,13 @@ fn a_failed_rollback_says_a_pending_review_may_be_left() {
     let log = r.core.audit_log(10).unwrap();
     assert_eq!((log[0].operation.as_str(), log[0].succeeded), ("W5", false));
 
-    // The next publish removes the leftover (this app started it) and goes through.
+    // The next publish adds to it and submits it.
     r.s.github.clear_failures();
     r.s.github.clear_log();
-    r.comment().expect("publish again");
-    assert_eq!(r.writes(), vec![W5, W1, W2, W2, W2, W4]);
-    match &r.s.github.writes()[0].request {
-        WriteRequest::DeleteReview(DeleteReview { review_id }) => assert_eq!(review_id, &left.id),
-        other => panic!("expected the leftover to be deleted first, got {other:?}"),
-    }
-    let reviews = r.s.github.reviews_on(&r.pr_ref);
-    assert_eq!(reviews.len(), 1);
+    let published = r.comment().expect("publish again");
+    assert_eq!(r.writes(), vec![W2, W2, W2, W4]);
+    assert_eq!(published.review_id, Some(left.id));
+    assert_eq!(r.s.github.reviews_on(&r.pr_ref).len(), 1);
     assert_eq!(r.s.github.threads_on(&r.pr_ref).len(), 3);
     assert!(r.drafts().is_empty());
 }

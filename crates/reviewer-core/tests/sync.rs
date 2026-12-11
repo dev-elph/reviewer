@@ -109,8 +109,6 @@ fn a_force_push_records_revision_two_and_revision_one_stays_pinned_and_readable(
             OperationId::R8,
             OperationId::R9,
             OperationId::R7,
-            // Your pending review on the PR, to adopt (ticket 19).
-            OperationId::R10
         ]
     );
     assert!(s.github.writes().is_empty());
@@ -367,8 +365,6 @@ fn nothing_is_fetched_when_nothing_changed() {
             OperationId::R8,
             OperationId::R9,
             OperationId::R7,
-            // Your pending review on the PR, to adopt (ticket 19).
-            OperationId::R10
         ]
     );
     assert_eq!(s.reviewer_refs(), refs);
@@ -576,13 +572,10 @@ fn drafts_and_the_outbox_keep_a_merged_or_closed_pr_which_loses_its_refs_after_1
             OperationId::R8,
             OperationId::R9,
             OperationId::R7,
-            OperationId::R10,
             OperationId::R6,
             OperationId::R8,
             OperationId::R9,
             OperationId::R7,
-            // Your pending review on the PR, to adopt (ticket 19).
-            OperationId::R10
         ]
     );
     assert_eq!(s.reviewer_refs(), all_refs);

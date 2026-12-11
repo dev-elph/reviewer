@@ -250,3 +250,123 @@ pub(crate) const NEW_REPLIES_SQL: &str = "(SELECT COUNT(*) FROM review_thread_co
         AND (c.author_login IS NULL
              OR NOT EXISTS (SELECT 1 FROM github_viewer v
                              WHERE v.login = c.author_login COLLATE NOCASE)))";
+
+/// Changes one cached comment of a followed PR in place (a pending comment edited or deleted
+/// here, W12 / W13): `change` gets the thread holding it and the comment's index. A thread left
+/// without comments is dropped. Returns whether the comment was found.
+pub(super) fn change_comment(
+    conn: &mut Connection,
+    repository_id: RepositoryId,
+    number: u64,
+    comment_id: &str,
+    change: impl FnOnce(&mut ReviewThread, usize),
+) -> Result<bool> {
+    let Some(followed_pr_id) = followed_pr_id(conn, repository_id, number)? else {
+        return Ok(false);
+    };
+    let tx = conn.transaction()?;
+    let thread_id: Option<String> = tx
+        .query_row(
+            "SELECT thread_id FROM review_thread_comments WHERE followed_pr_id = ?1 AND id = ?2",
+            params![followed_pr_id, comment_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(thread_id) = thread_id else {
+        return Ok(false);
+    };
+    let json: Option<String> = tx
+        .query_row(
+            "SELECT thread FROM review_threads WHERE followed_pr_id = ?1 AND id = ?2",
+            params![followed_pr_id, thread_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(mut thread) = json.and_then(|json| serde_json::from_str::<ReviewThread>(&json).ok())
+    else {
+        return Ok(false);
+    };
+    let Some(index) = thread.comments.iter().position(|c| c.id == comment_id) else {
+        return Ok(false);
+    };
+    change(&mut thread, index);
+    if !thread.comments.iter().any(|c| c.id == comment_id) {
+        tx.execute(
+            "DELETE FROM review_thread_comments WHERE followed_pr_id = ?1 AND id = ?2",
+            params![followed_pr_id, comment_id],
+        )?;
+    }
+    if thread.comments.is_empty() {
+        tx.execute(
+            "DELETE FROM review_threads WHERE followed_pr_id = ?1 AND id = ?2",
+            params![followed_pr_id, thread_id],
+        )?;
+        tx.execute(
+            "DELETE FROM review_thread_placements WHERE followed_pr_id = ?1 AND thread_id = ?2",
+            params![followed_pr_id, thread_id],
+        )?;
+    } else {
+        tx.execute(
+            "UPDATE review_threads SET thread = ?3 WHERE followed_pr_id = ?1 AND id = ?2",
+            params![followed_pr_id, thread_id, to_json(&thread)?],
+        )?;
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
+/// Drops every cached comment of review `review_id` from a followed PR's threads (a pending
+/// review deleted to move it, W5), and the threads left without comments.
+pub(super) fn forget_review(
+    conn: &mut Connection,
+    repository_id: RepositoryId,
+    number: u64,
+    review_id: &str,
+) -> Result<()> {
+    let Some(followed_pr_id) = followed_pr_id(conn, repository_id, number)? else {
+        return Ok(());
+    };
+    let tx = conn.transaction()?;
+    let rows: Vec<(String, String)> = {
+        let mut stmt =
+            tx.prepare("SELECT id, thread FROM review_threads WHERE followed_pr_id = ?1")?;
+        let rows = stmt.query_map([followed_pr_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for (thread_id, json) in rows {
+        let Ok(mut thread) = serde_json::from_str::<ReviewThread>(&json) else {
+            continue;
+        };
+        let (gone, kept): (Vec<_>, Vec<_>) = thread
+            .comments
+            .into_iter()
+            .partition(|c| c.review_id.as_deref() == Some(review_id));
+        if gone.is_empty() {
+            continue;
+        }
+        thread.comments = kept;
+        for comment in &gone {
+            tx.execute(
+                "DELETE FROM review_thread_comments WHERE followed_pr_id = ?1 AND id = ?2",
+                params![followed_pr_id, comment.id],
+            )?;
+        }
+        if thread.comments.is_empty() {
+            tx.execute(
+                "DELETE FROM review_threads WHERE followed_pr_id = ?1 AND id = ?2",
+                params![followed_pr_id, thread_id],
+            )?;
+            tx.execute(
+                "DELETE FROM review_thread_placements WHERE followed_pr_id = ?1 AND thread_id = ?2",
+                params![followed_pr_id, thread_id],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE review_threads SET thread = ?3 WHERE followed_pr_id = ?1 AND id = ?2",
+                params![followed_pr_id, thread_id, to_json(&thread)?],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}

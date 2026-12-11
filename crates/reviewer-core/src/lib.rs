@@ -54,6 +54,7 @@ pub mod follow;
 pub mod github;
 pub mod mentions;
 pub mod outbox;
+pub mod pending;
 pub mod publisher;
 pub mod pull_requests;
 pub mod quitting;
@@ -108,9 +109,11 @@ pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, ReactionSubject, ReactionSubjectKind, SentNow, ThreadAction,
 };
+pub use pending::PendingReviewInfo;
 pub use publisher::{
-    MovedTo, PreviewComment, PreviewPlacement, PreviewResolution, PublishError, PublishFailure,
-    PublishPreview, PublishProgress, PublishRequest, PublishedReview, ReviewEvent,
+    AddedToPendingReview, MovedTo, PreviewComment, PreviewPlacement, PreviewResolution,
+    PublishError, PublishFailure, PublishPreview, PublishProgress, PublishRequest, PublishedReview,
+    ReviewEvent,
 };
 pub use pull_requests::{
     CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrSize, PrStack, PrStackNode, PrVerdict,

@@ -4,8 +4,10 @@
 //! - **Fetching.** R7 is fetched when a PR is followed and when a sync finds the PR changed, next
 //!   to the conversation (R8, R9), and cached in SQLite, so threads read offline. PRs followed
 //!   before threads were cached get theirs on the next sync. Comments of the viewer's own pending
-//!   review are left out (they are drafts on GitHub, imported by [`crate::adopt`]), and so are
-//!   threads holding nothing else.
+//!   review are kept and marked [`ThreadComment::pending`] (spec stories 234–238,
+//!   [`crate::pending`]): R7 shows them to their author only. Those a move of the pending review
+//!   brought over as drafts ([`crate::adopt`]) are left out while they wait to be re-created, and
+//!   so are threads holding nothing else.
 //! - **Placing.** [`Core::pull_request_threads`] places every thread on the PR's **pinned
 //!   revision** with `reviewer-anchor`: the thread's anchor is captured where it was written
 //!   (exactly, on a recorded revision whose head is the thread's commit; otherwise from the
@@ -95,8 +97,12 @@ pub struct Thread {
     /// GitHub's flag: the commented lines changed since the thread was written.
     pub is_outdated: bool,
     pub viewer_can_reply: bool,
+    /// False for a pending thread: GitHub resolves only threads others can see.
     pub viewer_can_resolve: bool,
     pub viewer_can_unresolve: bool,
+    /// Started in your pending review: nobody else sees it until the review is submitted. A
+    /// reply to it can only go inside the review (queued), never Send now.
+    pub pending: bool,
     /// Oldest first; never empty.
     pub comments: Vec<ThreadComment>,
     /// The diff lines GitHub shows above the thread, ending at its line (its first comment's
@@ -211,6 +217,9 @@ pub struct ThreadComment {
     pub is_minimized: bool,
     /// Arrived after the PR was last opened, and not written by you.
     pub is_new: bool,
+    /// A comment of your pending review (GitHub's "Pending"): only you see it until the review is
+    /// submitted, and you can edit or delete it at once (W12, W13; story 236).
+    pub pending: bool,
     /// The review it was submitted with (the Discussions tab groups threads under the review
     /// their first comment came with, as GitHub does).
     pub review_id: Option<String>,
@@ -239,16 +248,21 @@ impl Core {
         let placements = self.thread_placements(repository_id, number, &stored, &pinned)?;
         // Your reactions waiting in the outbox show as if sent, marked pending (story 209).
         let queued = self.queued_reactions(repository_id, number)?;
+        // Pending comments a move of your pending review brought over as drafts (story 237).
+        let moving = self.moving_pending_comments(repository_id, number)?;
 
         let mut placed = Vec::new();
         let mut outdated = Vec::new();
         for thread in &stored.threads {
-            let mut view = thread_view(
+            let Some(mut view) = thread_view(
                 thread,
                 placements.get(&thread.id),
                 &stored.seen,
                 stored.viewer.as_deref(),
-            );
+                &moving,
+            ) else {
+                continue;
+            };
             for comment in &mut view.comments {
                 if let Some(queued) = queued.get(&comment.id) {
                     crate::reactions::with_queued(&mut comment.reactions, queued);
@@ -289,7 +303,8 @@ impl Core {
         }
     }
 
-    /// Fetches R7 for a PR: every thread with its submitted comments.
+    /// Fetches R7 for a PR: every thread with its submitted comments and the comments of your
+    /// pending review (GitHub shows those to you alone).
     pub(crate) fn fetch_threads(&self, pr: &PrRef) -> Result<Vec<ReviewThread>> {
         let threads = self.github.review_threads(pr).map_err(|error| {
             github_failure(
@@ -299,13 +314,45 @@ impl Core {
         })?;
         Ok(threads
             .into_iter()
-            .filter_map(|mut thread| {
-                thread
-                    .comments
-                    .retain(|comment| comment.state == CommentState::Submitted);
-                (!thread.comments.is_empty()).then_some(thread)
-            })
+            .filter(|thread| !thread.comments.is_empty())
             .collect())
+    }
+
+    /// A followed PR's cached threads as GitHub reported them (R7), in its order.
+    pub(crate) fn cached_review_threads(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+    ) -> Result<Vec<ReviewThread>> {
+        Ok(self
+            .store
+            .with(|conn| store::load(conn, repository_id, number))?
+            .map(|stored| stored.threads)
+            .unwrap_or_default())
+    }
+
+    /// Changes one cached comment in place (see [`store::change_comment`]). Returns whether it
+    /// was found.
+    pub(crate) fn change_cached_comment(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        comment_id: &str,
+        change: impl FnOnce(&mut ReviewThread, usize),
+    ) -> Result<bool> {
+        self.store
+            .with(|conn| store::change_comment(conn, repository_id, number, comment_id, change))
+    }
+
+    /// Drops the cached comments of review `review_id` (see [`store::forget_review`]).
+    pub(crate) fn forget_review_comments(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        review_id: &str,
+    ) -> Result<()> {
+        self.store
+            .with(|conn| store::forget_review(conn, repository_id, number, review_id))
     }
 
     /// Stores fetched threads for a followed PR (nothing if it was unfollowed meanwhile).
@@ -393,13 +440,15 @@ fn input_hash(location: &ThreadLocation, noise: &str, revisions: &[RevisionInfo]
     hex::encode(hasher.finalize())
 }
 
-/// A cached thread as the UI sees it.
+/// A cached thread as the UI sees it, without the comments in `hidden`; `None` when that leaves
+/// none.
 fn thread_view(
     thread: &ReviewThread,
     placement: Option<&ThreadPlacement>,
     seen: &HashSet<String>,
     viewer: Option<&str>,
-) -> Thread {
+    hidden: &HashSet<String>,
+) -> Option<Thread> {
     let (position, anchor) = match placement {
         Some(ThreadPlacement::Placed { anchor, fit }) if anchor.file_in_diff => {
             let lines = anchor.lines();
@@ -434,9 +483,10 @@ fn thread_view(
         ),
     };
     let is_viewer = |login: &str| viewer.is_some_and(|v| v.eq_ignore_ascii_case(login));
-    let comments = thread
+    let comments: Vec<ThreadComment> = thread
         .comments
         .iter()
+        .filter(|comment| !hidden.contains(&comment.id))
         .map(|comment| {
             let author = comment.author.as_ref();
             ThreadComment {
@@ -449,13 +499,24 @@ fn thread_view(
                 updated_at: comment.updated_at.clone(),
                 url: comment.url.clone(),
                 is_minimized: comment.is_minimized,
-                is_new: !seen.contains(&comment.id) && !author.is_some_and(|a| is_viewer(&a.login)),
+                // Pending comments are yours, whoever (or whatever tool) wrote them as you.
+                is_new: !seen.contains(&comment.id)
+                    && comment.state != CommentState::Pending
+                    && !author.is_some_and(|a| is_viewer(&a.login)),
+                pending: comment.state == CommentState::Pending,
                 review_id: comment.review_id.clone(),
                 reactions: crate::reactions::reactions_of(&comment.reactions),
             }
         })
         .collect();
-    Thread {
+    if comments.is_empty() {
+        return None;
+    }
+    let pending = thread
+        .comments
+        .first()
+        .is_some_and(|comment| comment.state == CommentState::Pending);
+    Some(Thread {
         id: thread.id.clone(),
         origin: origin(thread),
         position,
@@ -463,8 +524,9 @@ fn thread_view(
         resolved_by: thread.resolved_by.clone(),
         is_outdated: thread.is_outdated,
         viewer_can_reply: thread.viewer_can_reply,
-        viewer_can_resolve: thread.viewer_can_resolve,
-        viewer_can_unresolve: thread.viewer_can_unresolve,
+        viewer_can_resolve: thread.viewer_can_resolve && !pending,
+        viewer_can_unresolve: thread.viewer_can_unresolve && !pending,
+        pending,
         comments,
         diff_hunk: thread
             .comments
@@ -472,7 +534,7 @@ fn thread_view(
             .map(|comment| comment.diff_hunk.clone())
             .unwrap_or_default(),
         anchor,
-    }
+    })
 }
 
 /// Where GitHub says the thread was written: its original lines (one side; a range whose start

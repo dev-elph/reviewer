@@ -23,7 +23,7 @@ use reviewer_github::{
 use reviewer_testkit::{numbered_lines, write};
 use support::scenario::Scenario;
 
-use OperationId::{R5, R7, R9, R10, W1, W2, W3, W4, W5, W6, W7, W8};
+use OperationId::{R5, R7, R9, R10, W1, W2, W3, W4, W6, W7, W8};
 
 const APP: &str = "src/app.py";
 
@@ -577,7 +577,7 @@ fn a_failure_after_the_review_is_partial_and_keeps_the_items() {
 }
 
 #[test]
-fn a_failed_reply_rolls_the_review_back_and_keeps_everything() {
+fn a_failed_reply_leaves_what_got_there_pending_and_stays_queued() {
     let o = Outbox::new();
     o.draft(21, "Retry how often?");
     o.queue(reply(&o.rabbit, "Will add a backoff.", Some(Resolve)));
@@ -585,18 +585,37 @@ fn a_failed_reply_rolls_the_review_back_and_keeps_everything() {
     o.s.github.fail_nth_write(3, retryable());
     o.s.github.fail_nth_write(4, retryable());
 
+    // No rollback (story 238): the draft's thread is in your pending review now; the reply, its
+    // resolve action and the comment stay queued.
     let error = o.publish("").unwrap_err();
-    assert!(matches!(error, PublishError::Failed { .. }), "{error:?}");
+    assert!(
+        matches!(error, PublishError::Failed { landed: true, .. }),
+        "{error:?}"
+    );
     assert!(
         error.to_string().contains("posting reply 1 of 1 failed"),
         "{error}"
     );
-    assert_eq!(o.writes(), vec![W1, W2, W3, W3, W5]);
-    assert_eq!(o.s.github.pending_review_of(&o.pr_ref), None);
-    assert_eq!(o.my_reviews(), 0);
-    assert_eq!(o.core.pull_request_drafts(o.id, o.pr).unwrap().len(), 1);
+    assert!(
+        error.to_string().contains(
+            "1 of 2 comments are in your pending review on GitHub now, seen only by you; the rest are still here: publish again to add them."
+        ),
+        "{error}"
+    );
+    assert_eq!(o.writes(), vec![W1, W2, W3, W3]);
+    assert!(o.s.github.pending_review_of(&o.pr_ref).is_some());
+    assert!(o.core.pull_request_drafts(o.id, o.pr).unwrap().is_empty());
     assert_eq!(o.outbox().len(), 2);
     assert_eq!(o.thread(&o.rabbit).comments.len(), 1);
+
+    // Publishing again adds the reply to the same review, submits it, then resolves and
+    // comments.
+    o.s.github.clear_log();
+    o.publish("").expect("publish again");
+    assert_eq!(o.writes(), vec![W3, W4, W7, W8]);
+    assert_eq!(o.my_reviews(), 1);
+    assert!(o.outbox().is_empty());
+    assert_eq!(o.thread(&o.rabbit).comments.len(), 2);
 }
 
 #[test]

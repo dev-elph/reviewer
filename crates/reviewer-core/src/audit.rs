@@ -128,20 +128,6 @@ impl Drop for AuditScope {
     }
 }
 
-/// Whether review `review_id` was started by this app (a successful W1 recorded it).
-pub(crate) fn started_here(conn: &Connection, review_id: &str) -> Result<bool> {
-    Ok(conn
-        .query_row(
-            "SELECT 1 FROM github_audit_log
-              WHERE operation = 'W1' AND succeeded = 1 AND result = ?1
-              LIMIT 1",
-            [review_id],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
-}
-
 /// The PR of a review this app started, from the W1 entry that created it.
 fn pr_of_review(conn: &Connection, review_id: &str) -> Result<Option<(String, u64)>> {
     Ok(conn
