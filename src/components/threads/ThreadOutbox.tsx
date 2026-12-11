@@ -11,9 +11,12 @@
  *   publish; `⌘`-click applies it on GitHub at once (Send now; while offline, `⌘`-click queues
  *   it too). A queued action shows as "Resolve queued" with Undo, and as a chip in the card's
  *   header, so it's visible on a folded thread.
+ * - **Pending comments** (story 236): a comment of your pending review on GitHub is edited or
+ *   deleted there at once (W12, W13); the threads reload after.
  */
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  core,
   type FollowedPr,
   type OutboxItem,
   type PullRequestThreads,
@@ -23,6 +26,7 @@ import {
 import { outboxActions } from "../outbox/store";
 import { useReadOnly } from "../../lib/githubAccess";
 import { useOffline } from "../publish/online";
+import { notifyThreadsChanged } from "./store";
 
 export interface ThreadOutbox {
   /** GitHub looks unreachable: Send now is disabled. */
@@ -40,6 +44,10 @@ export interface ThreadOutbox {
   /** A note about the last send on a thread (the reply went out, its resolve didn't). */
   noticeFor: (threadId: string) => string | null;
   dismissNotice: (threadId: string) => void;
+  /** Edits a comment of your pending review on GitHub, now. */
+  editPending: (commentId: string, body: string) => Promise<void>;
+  /** Deletes a comment of your pending review on GitHub, now. */
+  deletePending: (commentId: string) => Promise<void>;
 }
 
 export const ThreadOutboxContext = createContext<ThreadOutbox | null>(null);
@@ -132,6 +140,28 @@ export function useThreadOutbox({
     [repositoryId, number, notify],
   );
 
+  const editPending = useCallback(
+    async (commentId: string, body: string) => {
+      try {
+        await core.editPendingComment(repositoryId, number, commentId, body);
+      } finally {
+        // Refused because it's gone or submitted: the core read the threads again.
+        notifyThreadsChanged();
+      }
+    },
+    [repositoryId, number],
+  );
+  const deletePending = useCallback(
+    async (commentId: string) => {
+      try {
+        await core.deletePendingComment(repositoryId, number, commentId);
+      } finally {
+        notifyThreadsChanged();
+      }
+    },
+    [repositoryId, number],
+  );
+
   // `r`: reply to the thread under the pointer, or the one holding keyboard focus.
   const hovered = useRef<string | null>(null);
   const latest = useRef(threads);
@@ -173,8 +203,23 @@ export function useThreadOutbox({
       resolve,
       noticeFor: (threadId) => notices.get(threadId) ?? null,
       dismissNotice: (threadId) => notify(threadId, null),
+      editPending,
+      deletePending,
     }),
-    [offline, byThread, replying, openReply, closeReply, queueReply, sendReply, resolve, notices, notify],
+    [
+      offline,
+      byThread,
+      replying,
+      openReply,
+      closeReply,
+      queueReply,
+      sendReply,
+      resolve,
+      notices,
+      notify,
+      editPending,
+      deletePending,
+    ],
   );
 }
 

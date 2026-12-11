@@ -5,9 +5,12 @@
  * shows "Posting 2/5 comments…"; a refusal or failure is explained in place, with "Move to
  * `f00ba12`" when the PR moved on GitHub. Offline it still opens, with Publish disabled.
  *
- * Your pending review on github.com (ticket 19) is checked for as the dialog opens: its comments
- * are imported, the dialog says "Includes your pending review from github.com" and the preview
- * that it will be replaced by this review. Its summary, if it had one, starts this one's.
+ * **Add to pending review** (`⌘⇧↵`, story 234) sends the threads and queued replies into your
+ * pending review on GitHub without submitting it: only you see them until you publish (here or on
+ * github.com). Your pending review is checked for as the dialog opens (comments changed
+ * elsewhere are read again) and the dialog says what it holds: Publish submits it with this
+ * review. While it moves to the revision you're on (story 237), its summary, if it had one,
+ * starts this one's.
  */
 import clsx from "clsx";
 import { isMentionListOpen, useMentions } from "../conversation/mentions";
@@ -18,6 +21,7 @@ import {
   errorMessage,
   onPublishProgress,
   PublishError,
+  type AddedToPendingReview,
   type FollowedPr,
   type MoveReport,
   type MovedTo,
@@ -36,24 +40,26 @@ import { notifyDraftsChanged, usePrDrafts } from "../drafts/store";
 import { OutboxPreview, outboxSummary } from "../outbox/OutboxPreview";
 import { notifyOutboxChanged, usePrOutbox } from "../outbox/store";
 import { notifyThreadsChanged } from "../threads/store";
+import { PENDING_TITLE } from "../threads/PendingTag";
 import { shortOid } from "../prs/format";
 import { Button, IconButton, Kbd, RichText } from "../ui";
-import { AdoptedReviewMark, adoptedDetails } from "./AdoptedReviewMark";
-import { checkPendingReview } from "./adopted";
+import { PendingReviewMark } from "./PendingReviewMark";
+import { checkPendingReview } from "./pendingReview";
 import {
   EVENT_HINT,
   EVENT_LABEL,
+  movingNotice,
+  pendingNotice,
   plural,
   previewLocation,
   progressText,
-  replacementNotice,
 } from "./format";
 import { syncAndWait } from "./online";
 
 /** Summaries and events being written, per PR, kept while the dialog is closed. */
 const summaries = new Map<string, string>();
 const events = new Map<string, ReviewEvent>();
-/** Adopted pending reviews whose summary already started this one's (ticket 19). */
+/** Pending reviews being moved whose summary already started this one's (story 237). */
 const seededSummaries = new Set<string>();
 
 const EVENTS: ReviewEvent[] = ["comment", "approve", "requestChanges"];
@@ -63,6 +69,8 @@ export function ReviewDialog({
   offline,
   onClose,
   onPublished,
+  onAdded,
+  onLanded,
   onMoved,
   onTriage,
 }: {
@@ -71,6 +79,10 @@ export function ReviewDialog({
   offline: boolean;
   onClose: () => void;
   onPublished: (review: PublishedReview) => void;
+  /** Add to pending review went through (story 234). */
+  onAdded: (added: AddedToPendingReview) => void;
+  /** A send failed part-way: what got into your pending review should show (read the PR). */
+  onLanded: () => void;
   /** The review moved to another revision from here (drafts re-anchored, ticket 16). */
   onMoved: (report: MoveReport) => void;
   /** Drafts wait for triage: go through it, then come back here. */
@@ -82,7 +94,9 @@ export function ReviewDialog({
   const [writing, setWriting] = useState(true);
   const [preview, setPreview] = useState<PublishPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
+  /** What's being sent: Publish, or Add to pending review. */
+  const [sending, setSending] = useState<"publish" | "add" | null>(null);
+  const publishing = sending !== null;
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const [failure, setFailure] = useState<PublishFailure | null>(null);
   const { drafts } = usePrDrafts(pr.repositoryId, pr.number);
@@ -194,16 +208,17 @@ export function ReviewDialog({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [publishing, onClose]);
 
-  // Your pending review on github.com (ticket 19): imported now, so the preview shows it. Offline,
-  // or when GitHub can't say, publishing checks again anyway.
+  // Your pending review on GitHub (story 235): comments changed elsewhere are read again now, so
+  // the preview shows them. Offline, or when GitHub can't say, sending checks again anyway.
   useEffect(() => {
     if (offline) return;
     checkPendingReview(pr.repositoryId, pr.number).catch(() => {});
     // Once per opening (and when coming back online).
   }, [pr.repositoryId, pr.number, offline]);
 
-  // Its summary, if it had one, starts this review's (publishing replaces it).
+  // A pending review being moved: its summary, if it had one, starts this review's.
   const adopted = preview?.adoptedReview ?? null;
+  const pendingReview = preview?.pendingReview ?? null;
   useEffect(() => {
     if (!adopted || !adopted.body.trim() || seededSummaries.has(adopted.reviewId)) return;
     seededSummaries.add(adopted.reviewId);
@@ -213,12 +228,54 @@ export function ReviewDialog({
   }, [adopted]);
 
   const blocked = preview?.blocked ?? null;
+  const addBlocked = preview?.addBlocked ?? null;
   const canPublish =
     !!preview && !blocked && !offline && !publishing && attach.adding === 0;
+  const canAdd = !!preview && !addBlocked && !offline && !publishing;
+
+  /** A refused or failed send: explained in place; what changed reloads. */
+  const failed = (error: unknown) => {
+    const failed: PublishFailure =
+      error instanceof PublishError
+        ? error.failure
+        : {
+            code: "unknown",
+            message: errorMessage(error),
+            movedTo: null,
+            inPendingReview: false,
+          };
+    setFailure(failed);
+    setProgress(null);
+    setSending(null);
+    refreshAccessStatus(); // a refused write turns read-only mode on
+    // Your pending review changed elsewhere (read again), or is moving (its comments are drafts
+    // now), or part of the send got into it (those drafts and replies left): it all shows now.
+    if (failed.code === "pending_review_changed" || failed.inPendingReview) {
+      notifyDraftsChanged();
+      notifyOutboxChanged();
+      notifyThreadsChanged();
+    }
+    if (failed.inPendingReview) onLanded();
+  };
+
+  const add = async () => {
+    if (!canAdd) return;
+    setSending("add");
+    setFailure(null);
+    setProgress(null);
+    try {
+      const added = await core.addToPendingReview(pr.repositoryId, pr.number);
+      notifyDraftsChanged();
+      notifyOutboxChanged();
+      onAdded(added);
+    } catch (error) {
+      failed(error);
+    }
+  };
 
   const publish = async () => {
     if (!canPublish) return;
-    setPublishing(true);
+    setSending("publish");
     setFailure(null);
     setProgress(null);
     try {
@@ -237,24 +294,7 @@ export function ReviewDialog({
       }
       onPublished(review);
     } catch (error) {
-      const failed: PublishFailure =
-        error instanceof PublishError
-          ? error.failure
-          : {
-              code: "unknown",
-              message: errorMessage(error),
-              movedTo: null,
-              pendingReviewLeft: false,
-            };
-      setFailure(failed);
-      setProgress(null);
-      setPublishing(false);
-      refreshAccessStatus(); // a refused write turns read-only mode on
-      // Your pending review on github.com changed (ticket 19): what was imported shows now.
-      if (failed.code === "pending_review_changed") {
-        notifyDraftsChanged();
-        notifyOutboxChanged();
-      }
+      failed(error);
     }
   };
 
@@ -277,9 +317,9 @@ export function ReviewDialog({
         onKeyDown={(keyEvent) => {
           // Keys typed here never reach the diff's shortcuts behind the dialog.
           keyEvent.stopPropagation();
-          if (keyEvent.key === "Enter" && keyEvent.metaKey && !keyEvent.shiftKey) {
+          if (keyEvent.key === "Enter" && keyEvent.metaKey && !keyEvent.altKey) {
             keyEvent.preventDefault();
-            void publish();
+            void (keyEvent.shiftKey ? add() : publish());
           }
         }}
       >
@@ -288,7 +328,7 @@ export function ReviewDialog({
             Review <span className="font-normal text-muted">#{pr.number}</span>{" "}
             <span className="font-normal">{pr.title}</span>
           </h2>
-          {adopted && <AdoptedReviewMark adopted={adopted} className="h-6" />}
+          <PendingReviewMark state={{ pending: pendingReview, moving: adopted }} className="h-6" />
           <span
             className="ml-auto shrink-0 font-mono text-xs text-muted"
             title={`The review is started at the pinned head, ${pr.pinnedRevision.headOid}`}
@@ -390,17 +430,22 @@ export function ReviewDialog({
                 : "Comments"}
             </h3>
             {previewError && <p className="selectable text-danger">{previewError}</p>}
-            {adopted && (
+            {(adopted || pendingReview) && (
               <p
-                className="mb-2 flex items-start gap-1.5 rounded-md border border-separator bg-surface px-2.5 py-1.5 text-xs"
-                title={adoptedDetails(adopted)}
+                className="mb-2 flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/[0.06] px-2.5 py-1.5 text-xs"
+                title={PENDING_TITLE}
               >
-                <MarkGithubIcon size={12} className="mt-0.5 shrink-0 text-muted" />
-                <span>
-                  {replacementNotice(adopted.comments)}{" "}
-                  <span className="text-muted">
-                    Its comments are in this review, marked “from github.com”.
-                  </span>
+                <MarkGithubIcon size={12} className="mt-0.5 shrink-0 text-warning" />
+                <span className="selectable">
+                  <RichText
+                    text={
+                      adopted
+                        ? movingNotice(adopted)
+                        : pendingReview
+                          ? pendingNotice(pendingReview)
+                          : ""
+                    }
+                  />
                 </span>
               </p>
             )}
@@ -437,7 +482,13 @@ export function ReviewDialog({
         <footer className="flex shrink-0 items-center gap-2 border-t border-separator px-4 py-2.5">
           <p className="min-w-0 flex-1 truncate text-xs text-muted" role="status">
             {publishing ? (
-              <span className="text-fg">{progress ? progressText(progress) : "Publishing…"}</span>
+              <span className="text-fg">
+                {progress
+                  ? progressText(progress)
+                  : sending === "add"
+                    ? "Adding to your pending review…"
+                    : "Publishing…"}
+              </span>
             ) : offline ? (
               <>
                 <span className="text-warning">You're offline. Drafts stay saved.</span>{" "}
@@ -452,17 +503,31 @@ export function ReviewDialog({
               </>
             ) : preview ? (
               preview.startsReview ? (
-                summaryLine(threads, comments.length - threads, event) + outboxSummary(preview)
+                summaryLine(threads, comments.length - threads, event) +
+                (pendingReview ? ` · ${pendingReview.comments} pending` : "") +
+                outboxSummary(preview)
               ) : (
                 `No review: ${outboxSummary(preview).replace(/^ · /, "")}`
               )
             ) : null}
           </p>
           <span className="flex items-center gap-1 text-2xs text-subtle">
-            <Kbd>⌘↵</Kbd> publish
+            <Kbd>⌘↵</Kbd> publish <Kbd>⌘⇧↵</Kbd> add to pending
           </span>
           <Button onClick={onClose} disabled={publishing} title="Cancel (Esc)">
             Cancel
+          </Button>
+          <Button
+            disabled={!canAdd}
+            onClick={() => void add()}
+            title={
+              offline
+                ? "You're offline. Drafts stay saved."
+                : (addBlocked?.message ??
+                  "Add to pending review (⌘⇧↵): threads and replies go into your pending review on GitHub, which only you see until you publish")
+            }
+          >
+            {sending === "add" ? "Adding…" : "Add to pending review"}
           </Button>
           <Button
             variant="primary"
@@ -474,7 +539,7 @@ export function ReviewDialog({
                 : (blocked?.message ?? "Publish (⌘↵)")
             }
           >
-            {publishing ? "Publishing…" : "Publish"}
+            {sending === "publish" ? "Publishing…" : "Publish"}
           </Button>
         </footer>
       </div>
@@ -533,11 +598,11 @@ function Problem({
   pr: FollowedPr;
   onMoved: (report: MoveReport) => void;
   onTriage: () => void;
-  /** Drafts wait for triage (the preview says so), e.g. ones just imported from github.com. */
+  /** Drafts wait for triage (the preview says so), e.g. ones of a pending review that's moving. */
   needsTriage: boolean;
 }) {
-  // A failure that cleaned up after itself, or a pending review on github.com that changed (its
-  // comments were just imported, ticket 19), is a warning; the rest need attention.
+  // A failure (what got into your pending review stays there, the rest here), or a pending
+  // review that changed or is moving, is a warning; the rest need attention.
   const tone =
     failure.code === "publish_failed" || failure.code === "pending_review_changed"
       ? "border-warning/40 bg-warning/10"

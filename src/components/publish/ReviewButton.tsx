@@ -1,6 +1,7 @@
 /**
  * Publishing from a followed PR (ticket 17): the header's "Review (N)" button, `⌘↵` (when no
- * comment box is focused), the review dialog, and the toast once the review is on GitHub.
+ * comment box is focused), the review dialog, and the toast once the review is on GitHub (or,
+ * after Add to pending review, in your pending review: story 234).
  *
  * `useReviewDialog` owns the dialog and toast; the PR view puts `button` in its header and
  * renders `element` once.
@@ -9,12 +10,18 @@ import { recheckAttachments } from "../conversation/attachments";
 import clsx from "clsx";
 import { CodeReviewIcon } from "@primer/octicons-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { core, type FollowedPr, type MoveReport, type PublishedReview } from "../../lib/core";
+import {
+  core,
+  type AddedToPendingReview,
+  type FollowedPr,
+  type MoveReport,
+  type PublishedReview,
+} from "../../lib/core";
 import { CloseIcon } from "../icons";
 import { openDraftTriage } from "../triage/store";
 import { IconButton, focusRing } from "../ui";
-import { AdoptedReviewMark } from "./AdoptedReviewMark";
-import { useAdoptedReview } from "./adopted";
+import { PendingReviewMark } from "./PendingReviewMark";
+import { usePendingReview } from "./pendingReview";
 import { useOffline } from "./online";
 import { ReviewDialog } from "./ReviewDialog";
 
@@ -39,13 +46,13 @@ export function useReviewDialog({
   onSynced?: () => void;
 }): { button: ReactNode; element: ReactNode } {
   const [open, setOpen] = useState(false);
-  const [published, setPublished] = useState<PublishedReview | null>(null);
+  const [published, setPublished] = useState<Sent | null>(null);
   const onSyncedRef = useRef(onSynced);
   onSyncedRef.current = onSynced;
   const offline = useOffline();
   const close = useCallback(() => setOpen(false), []);
-  // Your pending review on github.com, adopted (ticket 19): marked next to the button.
-  const adopted = useAdoptedReview(pr.repositoryId, pr.number);
+  // Your pending review on GitHub (story 235): marked next to the button.
+  const pendingReview = usePendingReview(pr.repositoryId, pr.number);
 
   // Drafts waiting for triage (after "Move to …", or a refusal): the dialog steps aside for the
   // triage flow (ticket 16) and comes back once every draft is triaged.
@@ -77,14 +84,14 @@ export function useReviewDialog({
 
   // The toast fades on its own (a partial publish's stays until dismissed).
   useEffect(() => {
-    if (!published || published.partial) return;
+    if (!published || (published.kind === "published" && published.review.partial)) return;
     const timer = window.setTimeout(() => setPublished(null), TOAST_MS);
     return () => window.clearTimeout(timer);
   }, [published]);
 
   const button = (
     <>
-      {adopted && <AdoptedReviewMark adopted={adopted} />}
+      <PendingReviewMark state={pendingReview} />
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -103,6 +110,17 @@ export function useReviewDialog({
     </>
   );
 
+  // What was sent shows here at once: the PR is read again from GitHub (pending comments too).
+  const resync = useCallback(() => {
+    core.syncFollowedPullRequest(repositoryId, number).then(
+      () => {
+        recheckAttachments();
+        onSyncedRef.current?.();
+      },
+      () => onSyncedRef.current?.(),
+    );
+  }, [repositoryId, number]);
+
   const element = (
     <>
       {open && (
@@ -112,18 +130,15 @@ export function useReviewDialog({
           onClose={close}
           onPublished={(review) => {
             setOpen(false);
-            setPublished(review);
-            // What was published shows here at once: the PR is read again from GitHub.
-            core
-              .syncFollowedPullRequest(review.repositoryId, review.number)
-              .then(
-                () => {
-                  recheckAttachments();
-                  onSyncedRef.current?.();
-                },
-                () => onSyncedRef.current?.(),
-              );
+            setPublished({ kind: "published", review });
+            resync();
           }}
+          onAdded={(added) => {
+            setOpen(false);
+            setPublished({ kind: "added", added });
+            resync();
+          }}
+          onLanded={resync}
           onMoved={(report) => {
             onMoved(report);
             if (report.drafts.needsTriage > 0) triage();
@@ -131,13 +146,76 @@ export function useReviewDialog({
           onTriage={triage}
         />
       )}
-      {published && (
-        <PublishedToast review={published} pr={pr} onDismiss={() => setPublished(null)} />
+      {published?.kind === "published" && (
+        <PublishedToast review={published.review} pr={pr} onDismiss={() => setPublished(null)} />
+      )}
+      {published?.kind === "added" && (
+        <AddedToast added={published.added} pr={pr} onDismiss={() => setPublished(null)} />
       )}
     </>
   );
 
   return { button, element };
+}
+
+/** What the last send did, for its toast. */
+type Sent =
+  | { kind: "published"; review: PublishedReview }
+  | { kind: "added"; added: AddedToPendingReview };
+
+/** "Added to your pending review on #12": only you see it until you publish. */
+function AddedToast({
+  added,
+  pr,
+  onDismiss,
+}: {
+  added: AddedToPendingReview;
+  pr: FollowedPr;
+  onDismiss: () => void;
+}) {
+  const sent = added.threads + added.replies;
+  const what = sent === 1 ? "1 comment" : `${sent} comments`;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-6">
+      <div
+        role="status"
+        className="pointer-events-auto flex max-w-xl items-center gap-2 rounded-lg border border-separator bg-raised px-3 py-2 text-sm shadow-lg"
+      >
+        <p className="flex-1">
+          <span className="font-medium">
+            {what} added to your pending review on #{added.number}.
+          </span>{" "}
+          <span className="text-muted">
+            {added.moved ? "It moved to the revision you're on. " : ""}
+            Only you see {sent === 1 ? "it" : "them"} until you publish.
+          </span>
+          {added.draftsKept > 0 && (
+            <span className="text-muted">
+              {" "}
+              {added.draftsKept === 1
+                ? "1 draft edited while sending was kept."
+                : `${added.draftsKept} drafts edited while sending were kept.`}
+            </span>
+          )}
+        </p>
+        {/^https?:\/\//i.test(pr.url) && (
+          <a
+            href={pr.url}
+            onClick={(event) => {
+              event.preventDefault();
+              void core.openUrl(`${pr.url}/files`).catch(() => {});
+            }}
+            className={clsx("shrink-0 rounded-sm text-accent hover:underline", focusRing)}
+          >
+            Open on GitHub
+          </a>
+        )}
+        <IconButton label="Dismiss" onClick={onDismiss} className="-my-0.5 -mr-1">
+          <CloseIcon width={12} height={12} />
+        </IconButton>
+      </div>
+    </div>
+  );
 }
 
 /** "Review published on #12", with a link to it on GitHub. */

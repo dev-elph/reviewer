@@ -11,6 +11,7 @@ import {
 } from "../../lib/core";
 import { originLines } from "../threads/format";
 import { PathLocation, ThreadCard } from "../threads/ThreadCard";
+import { PendingTag } from "../threads/PendingTag";
 import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
 import "./conversation.css";
@@ -296,11 +297,16 @@ export function ConversationView({
                     <span className="font-semibold">{entry.author ?? "ghost"}</span>
                     {entry.isBot && <span className="text-xs text-subtle">bot</span>}
                     <span className="text-muted">
-                      reviewed ·{" "}
+                      {/* Your pending review (story 235): only you see it until it's published. */}
+                      {entry.threads.every((thread) => thread.pending)
+                        ? "started a review"
+                        : "reviewed"}{" "}
+                      ·{" "}
                       {entry.threads.length === 1
                         ? "1 comment"
                         : `${entry.threads.length} comments`}
                     </span>
+                    {entry.threads.every((thread) => thread.pending) && <PendingTag />}
                     <RelativeTime className="text-subtle" at={entry.at} prefix="· " />
                   </header>
                   {threadCards(entry.threads)}

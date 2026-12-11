@@ -1,42 +1,44 @@
 /**
- * "Includes your pending review from github.com" (ticket 19): in the PR header next to "Review
- * (N)", and in the review dialog, while a pending review you started on the website is adopted.
+ * "Pending (3)" (story 235): in the PR header next to "Review (N)", while you have a pending
+ * review on GitHub that only you see. "Pending review moving" while a move to the revision you're
+ * on waits (story 237).
  */
 import clsx from "clsx";
 import { MarkGithubIcon } from "@primer/octicons-react";
-import type { AdoptedReview } from "../../lib/core";
-import { plural, replacementNotice } from "./format";
+import { movingNotice, pendingContents } from "./format";
+import type { PendingReviewState } from "./pendingReview";
 
-const ADOPTED_LABEL = "Includes your pending review from github.com";
-
-/** What was imported from it, for tooltips: "3 drafts and 1 queued reply came from it." */
-export function adoptedDetails(adopted: AdoptedReview): string {
-  const parts = [
-    adopted.drafts > 0 ? plural(adopted.drafts, "draft") : null,
-    adopted.replies > 0 ? `${adopted.replies} queued ${adopted.replies === 1 ? "reply" : "replies"}` : null,
-  ].filter(Boolean);
-  const imported = parts.length > 0 ? `${parts.join(" and ")} came from it. ` : "";
-  return `${imported}${replacementNotice(adopted.comments)}`;
-}
-
-export function AdoptedReviewMark({
-  adopted,
+export function PendingReviewMark({
+  state,
   className,
 }: {
-  adopted: AdoptedReview;
+  state: PendingReviewState;
   className?: string;
 }) {
+  const { pending, moving } = state;
+  if (!pending && !moving) return null;
+  const title = moving
+    ? movingNotice(moving)
+    : pending
+      ? `Your pending review on GitHub holds ${pendingContents(pending)}. Only you see ${pending.comments === 1 ? "it" : "them"} until you publish.`
+      : "";
   return (
     <span
       role="status"
-      title={adoptedDetails(adopted)}
+      title={title}
       className={clsx(
-        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-fg/[0.06] px-2.5 text-xs font-medium text-muted",
+        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-warning/40 px-2.5 text-xs font-medium text-warning",
         className,
       )}
     >
       <MarkGithubIcon size={12} />
-      {ADOPTED_LABEL}
+      {moving ? (
+        "Pending review moving"
+      ) : (
+        <>
+          Pending <span className="tabular-nums">({pending?.comments ?? 0})</span>
+        </>
+      )}
     </span>
   );
 }

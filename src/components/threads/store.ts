@@ -13,6 +13,14 @@ export function notifyThreadsChanged() {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** Runs `reload` whenever the threads changed outside a sync. */
+export function useThreadsChanged(reload: () => void) {
+  useEffect(() => {
+    window.addEventListener(CHANGED, reload);
+    return () => window.removeEventListener(CHANGED, reload);
+  }, [reload]);
+}
+
 export interface PrThreads {
   /** Null until loaded. */
   threads: PullRequestThreads | null;

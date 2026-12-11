@@ -2,8 +2,9 @@
  * The reply box on a review thread (ticket 18): markdown with a preview, and "Resolve thread"
  * ("Unresolve thread" on a resolved one) to attach that action to the reply. **Queue** (`⌘↵`)
  * puts it in the outbox, to go out inside your next review; **Send now** (`⌘⇧↵`) posts it right
- * away and is disabled offline. `Esc` closes the box and keeps the text for the next time it
- * opens on this thread; Cancel drops it. The text lives outside the box, so it survives the
+ * away and is disabled offline. A thread of your pending review (story 235) has no Send now: a
+ * reply to it can only go inside that review. `Esc` closes the box and keeps the text for the
+ * next time it opens on this thread; Cancel drops it. The text lives outside the box, so it survives the
  * virtualized stream unmounting the card.
  */
 import clsx from "clsx";
@@ -48,6 +49,8 @@ export function ReplyBox({
   const [error, setError] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
 
+  // Nobody else sees a pending thread yet: a reply to it goes into your pending review.
+  const sendable = !thread.pending;
   const action = actionFor(thread.isResolved);
   const canAct = thread.isResolved ? thread.viewerCanUnresolve : thread.viewerCanResolve;
   const attached: ThreadAction | null = canAct && draft.follow ? action : null;
@@ -91,6 +94,7 @@ export function ReplyBox({
 
   const submit = async (how: "queue" | "send") => {
     if (busy || !draft.body.trim() || adding) return;
+    if (how === "send" && !sendable) how = "queue";
     if (how === "send" && readOnly) {
       setError(READ_ONLY_TITLE);
       return;
@@ -159,7 +163,11 @@ export function ReplyBox({
             onSelect={mentions.onSelect}
             onBlur={mentions.onBlur}
             rows={3}
-            placeholder="Reply (markdown). Queued replies go out inside your next review."
+            placeholder={
+              sendable
+                ? "Reply (markdown). Queued replies go out inside your next review."
+                : "Reply (markdown). It goes into your pending review with the next send."
+            }
             className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
         )}
@@ -182,7 +190,13 @@ export function ReplyBox({
             </label>
           )}
           <span className="ml-auto flex items-center gap-1 text-2xs text-subtle">
-            <Kbd>⌘↵</Kbd> queue <Kbd>⌘⇧↵</Kbd> send now
+            <Kbd>⌘↵</Kbd> queue
+            {sendable && (
+              <>
+                {" "}
+                <Kbd>⌘⇧↵</Kbd> send now
+              </>
+            )}
           </span>
           <Button
             title="Cancel (Esc)"
@@ -193,19 +207,21 @@ export function ReplyBox({
           >
             Cancel
           </Button>
-          <Button
-            disabled={busy !== null || !draft.body.trim() || offline || readOnly || adding}
-            title={
-              readOnly
-                ? READ_ONLY_TITLE
-                : offline
-                  ? OFFLINE_SEND_TITLE
-                  : "Send now (⌘⇧↵)"
-            }
-            onClick={() => void submit("send")}
-          >
-            {busy === "send" ? "Sending…" : "Send now"}
-          </Button>
+          {sendable && (
+            <Button
+              disabled={busy !== null || !draft.body.trim() || offline || readOnly || adding}
+              title={
+                readOnly
+                  ? READ_ONLY_TITLE
+                  : offline
+                    ? OFFLINE_SEND_TITLE
+                    : "Send now (⌘⇧↵)"
+              }
+              onClick={() => void submit("send")}
+            >
+              {busy === "send" ? "Sending…" : "Send now"}
+            </Button>
+          )}
           <Button
             variant="primary"
             disabled={busy !== null || !draft.body.trim() || adding}

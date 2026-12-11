@@ -8,6 +8,10 @@
  * (and `r` opens the same box). Under the PR view's `ThreadOutboxContext` it also shows what's
  * queued on the thread (dashed, like drafts), the reply box while it's open (the card unfolds
  * for it), and Resolve / Unresolve (`⌘`-click: now).
+ *
+ * Your pending review on GitHub (story 235): its comments show here too, tagged "Pending" (only
+ * you see them until the review is published). They can be edited or deleted on GitHub at once
+ * (story 236); nobody can react to them yet, and a pending thread can't be resolved.
  */
 import { RelativeTime } from "../RelativeTime";
 import clsx from "clsx";
@@ -20,7 +24,7 @@ import {
   LinkExternalIcon,
   ReplyIcon,
 } from "@primer/octicons-react";
-import { useContext, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   core,
   errorMessage,
@@ -33,11 +37,13 @@ import { Avatar } from "../avatar/Avatar";
 import "../conversation/conversation.css";
 import { popUpMenu, type MenuEntry } from "../diff/codeLinks";
 import { copyText } from "../pr/CopyChip";
+import { Button } from "../ui";
 import { Markdown } from "../conversation/Markdown";
 import { AddReaction, ReactionPills, useReactions } from "../conversation/Reactions";
 import { OutboxItemCard } from "../outbox/OutboxItemCard";
 import { outboxActions } from "../outbox/store";
 import { excerpt, movedHint, threadLocation } from "./format";
+import { PendingTag } from "./PendingTag";
 import { ReplyBox } from "./ReplyBox";
 import { DiffHunkSnippet } from "./Snippet";
 import { ThreadOutboxContext, type ThreadOutbox } from "./ThreadOutbox";
@@ -150,6 +156,7 @@ export function ThreadCard({
               · {hint.text}
             </span>
           ))}
+          {thread.pending && <PendingTag />}
           {extra}
           {onShowInCode && (
             <button
@@ -206,7 +213,7 @@ export function ThreadCard({
             </div>
           )}
           {thread.comments.map((comment, index) => (
-            <Comment key={comment.id} comment={comment} reply={index > 0} />
+            <Comment key={comment.id} comment={comment} reply={index > 0} outbox={outbox} />
           ))}
           {outbox && queuedReplies.length > 0 && (
             <div className="space-y-1.5 border-t border-separator/70 px-3 py-2">
@@ -387,16 +394,25 @@ function Author({ comment, size }: { comment: ThreadComment; size: number }) {
 function Comment({
   comment,
   reply,
+  outbox,
 }: {
   comment: ThreadComment;
   reply: boolean;
+  /** The PR view's outbox: pending comments can be edited and deleted through it. */
+  outbox: ThreadOutbox | null;
 }) {
   const reactions = useReactions(comment.id, comment.reactions);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changeable = comment.pending && !!outbox;
+  const offline = outbox?.offline ?? true;
   return (
     <div className={clsx("group/comment px-3 py-2.5", reply && "border-t border-fg/[0.06]")}>
       <div className="flex items-center gap-2 text-xs">
         <Author comment={comment} size={18} />
         <RelativeTime className="text-muted" at={comment.createdAt} />
+        {comment.pending && <PendingTag />}
         {comment.isNew && (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
@@ -406,7 +422,31 @@ function Comment({
         )}
         {comment.isMinimized && <span className="text-subtle">hidden on GitHub</span>}
         <span className="ml-auto" />
-        {reactions.shown.length === 0 && (
+        {changeable && !editing && !deleting && (
+          <>
+            <CommentAction
+              disabled={offline}
+              title={offline ? "Editing needs GitHub" : "Edit it in your pending review"}
+              onClick={() => {
+                setError(null);
+                setEditing(true);
+              }}
+            >
+              Edit
+            </CommentAction>
+            <CommentAction
+              disabled={offline}
+              title={offline ? "Deleting needs GitHub" : "Delete it from your pending review"}
+              onClick={() => {
+                setError(null);
+                setDeleting(true);
+              }}
+            >
+              Delete
+            </CommentAction>
+          </>
+        )}
+        {!comment.pending && reactions.shown.length === 0 && (
           <AddReaction
             state={reactions}
             className="h-5 w-5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/comment:opacity-100"
@@ -428,9 +468,168 @@ function Comment({
         )}
       </div>
       <div className={clsx("mt-1 pl-[26px] text-sm", comment.isMinimized && "opacity-60")}>
-        <Markdown>{comment.body}</Markdown>
+        {editing && outbox ? (
+          <EditPending
+            body={comment.body}
+            onSave={(body) => outbox.editPending(comment.id, body)}
+            onClose={() => setEditing(false)}
+          />
+        ) : (
+          <Markdown>{comment.body}</Markdown>
+        )}
+        {deleting && outbox && (
+          <ConfirmDelete
+            onDelete={() => outbox.deletePending(comment.id)}
+            onKeep={() => setDeleting(false)}
+            onError={(message) => {
+              setDeleting(false);
+              setError(message);
+            }}
+          />
+        )}
+        {error && <p className="selectable mt-1 text-xs text-danger">{error}</p>}
       </div>
-      <ReactionPills state={reactions} className="mt-1.5 pl-[26px]" />
+      {!comment.pending && <ReactionPills state={reactions} className="mt-1.5 pl-[26px]" />}
+    </div>
+  );
+}
+
+function CommentAction({
+  disabled,
+  title,
+  onClick,
+  children,
+}: {
+  disabled: boolean;
+  title: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      title={title}
+      className="h-5 rounded px-1 text-2xs font-medium text-muted opacity-0 transition-opacity hover:bg-fg/10 hover:text-fg focus-visible:opacity-100 disabled:opacity-0 group-hover/comment:opacity-100 group-hover/comment:disabled:opacity-40"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Editing a pending comment in place: `⌘↵` saves it on GitHub, `Esc` cancels. */
+function EditPending({
+  body,
+  onSave,
+  onClose,
+}: {
+  body: string;
+  onSave: (body: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(body);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const element = area.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  useEffect(() => {
+    const element = area.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight + 2, 320)}px`;
+  }, [text]);
+  const save = async () => {
+    if (saving || !text.trim()) return;
+    if (text === body) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(text);
+      onClose();
+    } catch (failure) {
+      setError(errorMessage(failure));
+      setSaving(false);
+    }
+  };
+  return (
+    <div
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter" && event.metaKey) {
+          event.preventDefault();
+          void save();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <textarea
+        ref={area}
+        value={text}
+        disabled={saving}
+        onChange={(event) => setText(event.target.value)}
+        rows={3}
+        className="selectable block w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none focus:border-accent/60"
+      />
+      {error && <p className="selectable mt-1 text-xs text-danger">{error}</p>}
+      <div className="mt-1.5 flex items-center justify-end gap-2">
+        <Button onClick={onClose} disabled={saving} title="Cancel (Esc)">
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          disabled={saving || !text.trim()}
+          onClick={() => void save()}
+          title="Save on GitHub (⌘↵)"
+        >
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** "Delete this pending comment?" with Delete and Keep. */
+function ConfirmDelete({
+  onDelete,
+  onKeep,
+  onError,
+}: {
+  onDelete: () => Promise<void>;
+  onKeep: () => void;
+  onError: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-1.5 flex items-center gap-2 text-xs">
+      <span className="text-muted">Delete it from your pending review on GitHub?</span>
+      <span className="ml-auto" />
+      <Button onClick={onKeep} disabled={busy}>
+        Keep
+      </Button>
+      <Button
+        variant="danger"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          onDelete().catch((failure) => onError(errorMessage(failure)));
+        }}
+      >
+        {busy ? "Deleting…" : "Delete"}
+      </Button>
     </div>
   );
 }
