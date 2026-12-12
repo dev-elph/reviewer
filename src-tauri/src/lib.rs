@@ -6,6 +6,7 @@ mod apps;
 mod commands;
 mod editors;
 mod github_token;
+mod mcp;
 mod shell_path;
 mod state;
 mod sync;
@@ -14,9 +15,15 @@ mod updates;
 
 use tauri::Manager;
 
+use mcp::McpServer;
 use state::AppState;
 use sync::SyncWorker;
 use updates::Updates;
+
+/// `reviewer --mcp` (see [`mcp::run_bridge`]); returns the exit code.
+pub fn run_mcp_bridge() -> i32 {
+    mcp::run_bridge()
+}
 
 pub fn run() {
     tauri::Builder::default()
@@ -32,8 +39,12 @@ pub fn run() {
             // Capturing the shell PATH and opening the database takes a moment; start it now, off
             // the main thread, so the first command finds the core ready.
             let handle = app.handle().clone();
+            app.manage(McpServer::default());
             std::thread::spawn(move || {
-                let _ = handle.state::<AppState>().core();
+                // Serves agents once the core is open, when Settings › MCP is on.
+                if let Ok(core) = handle.state::<AppState>().core() {
+                    handle.state::<McpServer>().apply(&handle, &core);
+                }
             });
 
             // Followed PRs sync in the background while the app runs (ticket 10).
@@ -44,6 +55,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::environment,
+            commands::mcp_status,
+            commands::set_mcp_enabled,
+            commands::set_current_view,
             commands::github_status,
             commands::github_access_status,
             commands::set_github_access_mode,

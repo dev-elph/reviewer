@@ -754,6 +754,18 @@ impl Core {
                 |conn| match store::followed_pr_id(conn, repository_id, number)? {
                     Some(id) => {
                         let threads = store::cached_threads(conn, id)?;
+                        // Only you see a pending comment, and GitHub takes no reactions on it.
+                        let pending = threads.values().any(|thread| {
+                            thread.comments.iter().any(|comment| {
+                                comment.id == subject_id
+                                    && comment.state == reviewer_github::CommentState::Pending
+                            })
+                        });
+                        if pending {
+                            return Err(invalid(
+                                "That comment is in your pending review: only you see it, so it can't be reacted to until the review is submitted.",
+                            ));
+                        }
                         store::reaction_subject(conn, id, &threads, subject_id)
                     }
                     None => Ok(None),

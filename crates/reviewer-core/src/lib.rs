@@ -52,6 +52,7 @@ pub mod error;
 pub mod find;
 pub mod follow;
 pub mod github;
+pub mod mcp;
 pub mod mentions;
 pub mod outbox;
 pub mod pending;
@@ -104,6 +105,7 @@ pub use error::{CoreError, ErrorMessage, Result};
 pub use find::{FindRequest, FindResult, FoundFile, FoundLine};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
+pub use mcp::{CurrentView, McpCall};
 pub use mentions::MentionCandidate;
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
@@ -247,6 +249,8 @@ pub struct Core {
     publish_lock: Mutex<()>,
     /// Who can be assigned, per repository, for this session (see [`assignees`]).
     assignables: assignees::AssignableCache,
+    /// What agents see and did, in memory (see [`mcp`]).
+    mcp: mcp::McpState,
 }
 
 impl Core {
@@ -282,6 +286,7 @@ impl Core {
             symbols: symbols::SymbolIndexCache::default(),
             publish_lock: Mutex::new(()),
             assignables: assignees::AssignableCache::default(),
+            mcp: mcp::McpState::default(),
         })
     }
 

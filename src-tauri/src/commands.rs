@@ -34,6 +34,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::editors::{self, Editors};
 use crate::github_token::{self, AccessStatus};
+use crate::mcp::{McpServer, McpStatus};
 use crate::shell_path;
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncWorker};
@@ -56,6 +57,42 @@ where
             format!("The operation stopped unexpectedly: {error}"),
         )
     })?
+}
+
+/// Settings › MCP: whether agents can connect, and the command they run.
+#[tauri::command]
+pub async fn mcp_status(app: AppHandle) -> Result<McpStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        Ok(app.state::<McpServer>().status(&core))
+    })
+    .await
+}
+
+/// Turns MCP on or off: starts or stops serving agents.
+#[tauri::command]
+pub async fn set_mcp_enabled(app: AppHandle, enabled: bool) -> Result<McpStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        core.set_mcp_enabled(enabled)?;
+        let server = app.state::<McpServer>();
+        server.apply(&app, &core);
+        Ok(server.status(&core))
+    })
+    .await
+}
+
+/// What the user has open in a PR (`None`: none), for agents. Kept in memory only.
+#[tauri::command]
+pub async fn set_current_view(
+    app: AppHandle,
+    view: Option<reviewer_core::CurrentView>,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_current_view(view);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
