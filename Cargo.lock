@@ -3774,6 +3774,7 @@ dependencies = [
  "keyring",
  "reviewer-core",
  "reviewer-github",
+ "reviewer-mcp",
  "serde",
  "serde_json",
  "tauri",
@@ -3804,6 +3805,7 @@ dependencies = [
  "reviewer-anchor",
  "reviewer-git",
  "reviewer-github",
+ "reviewer-mcp",
  "reviewer-structure",
  "reviewer-testkit",
  "rusqlite",
@@ -3836,6 +3838,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "reviewer-mcp"
+version = "0.1.5"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

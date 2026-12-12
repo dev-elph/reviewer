@@ -20,6 +20,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 reviewer-anchor = { path = "crates/reviewer-anchor" }
 reviewer-core = { path = "crates/reviewer-core" }
 reviewer-git = { path = "crates/reviewer-git" }
+reviewer-mcp = { path = "crates/reviewer-mcp" }
 reviewer-testkit = { path = "crates/reviewer-testkit" }
 reviewer-github = { path = "crates/reviewer-github" }
 reviewer-structure = { path = "crates/reviewer-structure" }
