@@ -1771,10 +1771,47 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   }
 }
 
+// ─── MCP (coding agents) ───────────────────────────────────────────────────
+
+/** An agent's last call since the app started. */
+export interface McpCall {
+  tool: string;
+  at: string;
+  failed: boolean;
+}
+
+/** Settings › MCP: whether agents can connect, and the command they run. */
+export interface McpStatus {
+  enabled: boolean;
+  /** The socket is served (on, and started without an error). */
+  listening: boolean;
+  /** Why it couldn't start. */
+  error: string | null;
+  /** This app's executable, which agents run with `--mcp`. */
+  executable: string;
+  lastCall: McpCall | null;
+}
+
+/** What the user has open in a PR, for agents (kept in memory only). */
+export interface CurrentView {
+  repositoryId: RepositoryId;
+  number: number;
+  tab: string | null;
+  path: string | null;
+  side: DiffSide | null;
+  startLine: number | null;
+  endLine: number | null;
+}
+
 // ─── Commands ───────────────────────────────────────────────────────────────
 
 export const core = {
   environment: () => call<Environment>("environment"),
+  mcpStatus: () => call<McpStatus>("mcp_status"),
+  /** Turns MCP on or off: starts or stops serving agents. */
+  setMcpEnabled: (enabled: boolean) => call<McpStatus>("set_mcp_enabled", { enabled }),
+  /** Tells agents what the user has open (null: no PR). */
+  setCurrentView: (view: CurrentView | null) => call<void>("set_current_view", { view }),
   githubStatus: () => call<GitHubStatus>("github_status"),
   /** The access mode (`gh` or token), read-only state and the token's last four characters. */
   githubAccessStatus: () => call<GitHubAccessStatus>("github_access_status"),
@@ -2135,6 +2172,12 @@ export function onSyncProgress(handler: (progress: SyncProgress) => void): Promi
 /** Called as an update downloads, installs and restarts the app. Resolves to an unsubscribe. */
 export function onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<UnlistenFn> {
   return listen<UpdateProgress>("update-progress", (event) => handler(event.payload));
+}
+
+/** Called when an agent changed drafts, queued replies or reactions. Resolves to an
+ * unsubscribe. */
+export function onMcpChange(handler: (change: { tool: string }) => void): Promise<UnlistenFn> {
+  return listen<{ tool: string }>("mcp-changed", (event) => handler(event.payload));
 }
 
 /** Called as each step of a publish starts. Resolves to an unsubscribe. */

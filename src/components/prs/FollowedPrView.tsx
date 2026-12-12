@@ -20,6 +20,7 @@ import { ThreadOutboxContext, useThreadOutbox } from "../threads/ThreadOutbox";
 import { ResumeTriageButton, UnpublishedDraftsWarning } from "../triage/TriageButtons";
 import type { ThreadsSource } from "../threads/useThreads";
 import { usePrOutbox } from "../outbox/store";
+import { reportOpenPr } from "../../lib/currentView";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
 import {
@@ -96,6 +97,12 @@ export function FollowedPrView({
       : given;
   const prKey = `${pr.repositoryId}#${pr.number}`;
   const [tab, setTab] = usePrTab(prKey);
+  // Tells coding agents which PR and tab are open (story 241).
+  useEffect(() => {
+    if (!active) return;
+    reportOpenPr({ repositoryId: pr.repositoryId, number: pr.number, tab });
+    return () => reportOpenPr(null);
+  }, [active, pr.repositoryId, pr.number, tab]);
   const [visited, setVisited] = useState<ReadonlySet<PrTab>>(
     () => new Set<PrTab>([tab, DEFAULT_PR_TAB]),
   );

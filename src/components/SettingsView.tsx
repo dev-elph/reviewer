@@ -18,6 +18,7 @@ import { displayPath } from "../lib/format";
 import { GitHubAccessControls } from "./github/GitHubAccessSettings";
 import { ViewerSettings } from "./diff/ViewerSettings";
 import { AuditLogSection } from "./publish/AuditLog";
+import { McpSection } from "./settings/McpSection";
 import { StorageSection } from "./settings/StorageSection";
 import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
 import { usePreference } from "./diff/preferences";
@@ -37,6 +38,7 @@ export type Loadable<T> =
 const SETTINGS_TABS = [
   { id: "general", label: "General" },
   { id: "github", label: "GitHub" },
+  { id: "mcp", label: "MCP" },
   { id: "audit", label: "Audit log" },
   { id: "system", label: "System" },
   { id: "about", label: "About" },
@@ -45,8 +47,8 @@ type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
 /**
  * Settings, in tabs: General (Open in, the diff viewer), GitHub (access and the operation
- * catalog), Audit log, System (tools and storage) and About (Reviewer's license and the
- * open-source software in it).
+ * catalog), MCP (coding agents), Audit log, System (tools and storage) and About (Reviewer's
+ * license and the open-source software in it).
  */
 export function SettingsView({
   catalog,
@@ -122,6 +124,7 @@ export function SettingsView({
             <CatalogTable catalog={catalog} />
           </section>
           )}
+          {tab === "mcp" && <McpSection />}
           {tab === "audit" && <AuditLogSection />}
 
           {tab === "general" && (

@@ -10,6 +10,8 @@ import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { notifyDraftsChanged, useDraftsChanged } from "./components/drafts/store";
 import { notifyOutboxChanged } from "./components/outbox/store";
+import { notifyThreadsChanged } from "./components/threads/store";
+import { notifyReactionsChanged } from "./components/conversation/Reactions";
 import { TriagePanelHost } from "./components/triage/TriagePanel";
 import { RepositoriesView } from "./components/home/RepositoriesView";
 import { Tooltips } from "./components/Tooltips";
@@ -32,6 +34,7 @@ import { repositoryForDigit } from "./components/repositoryShortcuts";
 import {
   core,
   errorMessage,
+  onMcpChange,
   pickRepositoryFolder,
   type CatalogOperation,
   type Environment,
@@ -171,6 +174,17 @@ export default function App() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [reloadRepositories, checkGitHub, githubStatus]);
+
+  // A coding agent changed drafts, queued replies or reactions over MCP: show them at once.
+  useEffect(() => {
+    const unlisten = onMcpChange(() => {
+      notifyDraftsChanged();
+      notifyOutboxChanged();
+      notifyThreadsChanged();
+      notifyReactionsChanged();
+    });
+    return () => void unlisten.then((stop) => stop());
+  }, []);
 
   // Startup.
   useEffect(() => {

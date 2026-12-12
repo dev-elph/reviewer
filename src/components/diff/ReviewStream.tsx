@@ -28,6 +28,7 @@
  * put rows of its own between the items' rows (and maps the stream model's rows to its own with
  * `fromStream`).
  */
+import { NOWHERE, focusedPlace, reportFocus } from "../../lib/currentView";
 import { createPortal } from "react-dom";
 import {
   useCallback,
@@ -329,6 +330,12 @@ export function useReviewStream<M extends ArrangedModel>({
   const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
   const [states, setStates] = useState<Record<number, FileState>>({});
   const [focus, setFocus] = useState<Focus | null>(null);
+  // Tells coding agents what's focused in a review (not a commit's diff) while it shows.
+  useEffect(() => {
+    if (number === null || !active) return;
+    reportFocus(focus ? focusedPlace(items.files[focus.file], focus.hunk) : NOWHERE);
+    return () => reportFocus(NOWHERE);
+  }, [number, active, items, focus]);
   /** Where the reviewer went (`visits.ts`). */
   const visits = useRef<Visits>(NO_VISITS);
   /** The next focus is the current visit laid out anew (`f`), not a new visit. */
