@@ -91,20 +91,166 @@
 .conversation-markdown img {
   border-radius: 4px;
 }
-/* CodeRabbit's collapsible sections (nitpicks, outside-diff comments). */
+/* Images flow with the text, as on GitHub (Tailwind's base makes them blocks): small icons and
+   badges sit on their line. */
+.conversation-markdown img {
+  display: inline-block;
+  vertical-align: middle;
+}
+.conversation-markdown h5,
+.conversation-markdown h6 {
+  margin: 0.5em 0;
+  font-size: 1em;
+  font-weight: inherit;
+}
+/* Task lists: the checkbox in place of the bullet. */
+.conversation-markdown .contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+.conversation-markdown .task-list-item input {
+  margin: 0 0.4em 0 0;
+  vertical-align: -1px;
+}
+
+/* Collapsible sections (`<details>`; CodeRabbit puts most of a review in them): a panel with a
+   header row that has a chevron, lighter when one sits inside another. */
 .conversation-markdown details {
   border: 1px solid rgb(var(--separator));
-  border-radius: 6px;
-  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(var(--fg) / 0.025);
 }
 .conversation-markdown details[open] {
   padding-bottom: 8px;
 }
 .conversation-markdown summary {
+  list-style: none;
   cursor: pointer;
   font-weight: 500;
-  padding: 2px 0;
+  padding: 6px 10px 6px 28px;
+  position: relative;
+  border-radius: 7px;
+  transition: background-color 80ms;
 }
-.conversation-markdown summary::marker {
-  color: rgb(var(--subtle));
+.conversation-markdown summary::-webkit-details-marker {
+  display: none;
+}
+.conversation-markdown summary::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: calc(6px + 0.75em - 3px);
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid rgb(var(--subtle));
+  border-bottom: 1.5px solid rgb(var(--subtle));
+  transform: rotate(-45deg);
+  transition: transform 120ms;
+}
+.conversation-markdown details[open] > summary::before {
+  transform: rotate(45deg);
+  top: calc(6px + 0.75em - 5px);
+}
+.conversation-markdown summary:hover {
+  background: rgb(var(--fg) / 0.05);
+}
+.conversation-markdown summary:hover::before {
+  border-color: rgb(var(--fg));
+}
+.conversation-markdown details[open] > summary {
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgb(var(--separator));
+  border-radius: 7px 7px 0 0;
+}
+/* The section's content, in from the panel's edges. */
+.conversation-markdown details > :not(summary) {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+/* What CodeRabbit wraps its content in: no extra indents, rules or grey text inside a section. */
+.conversation-markdown summary + br,
+.conversation-markdown details dd > br:first-child {
+  display: none;
+}
+.conversation-markdown details > blockquote {
+  border-left: 0;
+  padding-left: 0;
+  color: inherit;
+}
+.conversation-markdown details dl,
+.conversation-markdown details dd {
+  margin: 0;
+}
+/* A section inside a section: a row with a chevron, no second panel. */
+.conversation-markdown details details {
+  border: 0;
+  background: none;
+}
+.conversation-markdown details details[open] {
+  padding-bottom: 0;
+}
+.conversation-markdown details details > summary {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.conversation-markdown details details[open] > summary {
+  border-bottom: 0;
+  border-radius: 7px;
+}
+.conversation-markdown details details > :not(summary) {
+  margin-left: 28px;
+  margin-right: 0;
+}
+/* Tailwind's base lowers <sub> by a quarter em; CodeRabbit wraps its badges in one. */
+.conversation-markdown summary sub {
+  bottom: 0;
+}
+
+/* CodeRabbit's severity badges, icons and buttons, drawn by Reviewer (`CodeRabbitAsset.tsx`). */
+.conversation-markdown {
+  --cr-orange: 196 86 0;
+  --cr-yellow: 146 110 0;
+}
+@media (prefers-color-scheme: dark) {
+  .conversation-markdown {
+    --cr-orange: 255 146 72;
+    --cr-yellow: 236 196 72;
+  }
+}
+.cr-badge {
+  --tone: var(--muted);
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgb(var(--tone) / 0.16);
+  color: rgb(var(--tone));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: middle;
+}
+.cr-badge[data-severity="critical"] {
+  --tone: var(--danger);
+}
+.cr-badge[data-severity="major"] {
+  --tone: var(--cr-orange);
+}
+.cr-badge[data-severity="minor"] {
+  --tone: var(--cr-yellow);
+}
+.cr-badge[data-severity="outside-diff"] {
+  --tone: var(--accent);
+}
+.cr-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+.cr-button {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid rgb(var(--separator));
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
 }

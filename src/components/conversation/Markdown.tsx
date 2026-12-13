@@ -5,6 +5,7 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { core } from "../../lib/core";
 import { Attachment, attachmentKey, attachmentKeys, usePrefetchAttachments } from "./attachments";
+import { CodeRabbitAsset, codeRabbitAsset } from "./CodeRabbitAsset";
 import { CurrentPr } from "../pr/currentPr";
 import { PrLinks, openPrLink, prTarget, remarkGitHubReferences } from "./links";
 
@@ -73,6 +74,8 @@ function MarkdownLink({
 const COMPONENTS: Props["components"] = {
   a: MarkdownLink,
   img({ src, alt, width, height }) {
+    const asset = codeRabbitAsset(src);
+    if (asset) return <CodeRabbitAsset asset={asset} alt={alt} />;
     const key = attachmentKey(src);
     if (src && key) {
       return (

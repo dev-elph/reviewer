@@ -267,7 +267,9 @@ export function ConversationView({
           {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
           {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}
           {description && (
-            <Entry item={description} collapsible={false} />
+            <div className="mb-5">
+              <Entry item={description} collapsible={false} />
+            </div>
           )}
           {loaded.state === "ready" && shown.length === 0 && (
             <p className="text-muted">
@@ -293,9 +295,9 @@ export function ConversationView({
                 </Entry>
               ) : (
                 <section className="overflow-hidden rounded-xl bg-raised ring-1 ring-fg/[0.07]">
-                  <header className="flex min-h-9 items-center gap-1.5 px-4 pb-2 pt-2.5 text-sm">
+                  <header className={clsx(HEADER, "border-b border-fg/[0.06] bg-fg/[0.025]")}>
                     <span className="font-semibold">{entry.author ?? "ghost"}</span>
-                    {entry.isBot && <span className="text-xs text-subtle">bot</span>}
+                    {entry.isBot && <BotTag />}
                     <span className="text-muted">
                       {/* Your pending review (story 235): only you see it until it's published. */}
                       {entry.threads.every((thread) => thread.pending)
@@ -309,7 +311,7 @@ export function ConversationView({
                     {entry.threads.every((thread) => thread.pending) && <PendingTag />}
                     <RelativeTime className="text-subtle" at={entry.at} prefix="· " />
                   </header>
-                  {threadCards(entry.threads)}
+                  <div className="pt-3">{threadCards(entry.threads)}</div>
                 </section>
               )}
             </TimelineItem>
@@ -319,6 +321,30 @@ export function ConversationView({
       </div>
     </section>
   );
+}
+
+/** A card's header: who, what and when, on a strip of its own above the body. */
+const HEADER = "flex min-h-10 items-center gap-1.5 px-4 py-2 text-sm";
+
+/** Marks an author that's a bot (CodeRabbit, Dependabot…). */
+function BotTag() {
+  return (
+    <span className="rounded-full border border-separator px-1.5 text-2xs font-medium leading-4 text-muted">
+      bot
+    </span>
+  );
+}
+
+/** A card's frame and header tint: the description, an approval and a change request stand out. */
+function toneOf(item: ConversationItem): { ring: string; header: string } {
+  if (item.kind === "description") return { ring: "ring-accent/30", header: "bg-accent/[0.06]" };
+  if (item.kind === "review" && item.state === "APPROVED") {
+    return { ring: "ring-success/35", header: "bg-success/[0.07]" };
+  }
+  if (item.kind === "review" && item.state === "CHANGES_REQUESTED") {
+    return { ring: "ring-danger/35", header: "bg-danger/[0.07]" };
+  }
+  return { ring: "ring-fg/[0.07]", header: "bg-fg/[0.025]" };
 }
 
 /** What an entry's author did, as a few words after their name. */
@@ -382,17 +408,18 @@ function Entry({
   const reactions = useReactions(item.id, item.reactions);
   // As on GitHub: a review is reacted to through its summary, so one without text has none.
   const reactable = item.kind === "comment" || (item.kind === "review" && body.length > 0);
+  const tone = toneOf(item);
+  const showsBody = collapsed || body.length > 0;
+  const showsReactions = item.kind !== "description" && reactions.shown.length > 0;
+  const below = showsBody || showsReactions || !!children;
 
   return (
     <section
-      className={clsx(
-        "group/entry overflow-hidden rounded-xl bg-raised ring-1",
-        item.kind === "description" ? "ring-accent/30" : "ring-fg/[0.07]",
-      )}
+      className={clsx("group/entry overflow-hidden rounded-xl bg-raised ring-1", tone.ring)}
     >
-      <header className="flex min-h-9 items-center gap-1.5 px-4 pt-2.5 text-sm">
+      <header className={clsx(HEADER, below && "border-b border-fg/[0.06]", tone.header)}>
         <span className="font-semibold">{item.author ?? "ghost"}</span>
-        {item.isBot && <span className="text-xs text-subtle">bot</span>}
+        {item.isBot && <BotTag />}
         {verb.icon}
         <span className="text-muted">{verb.text}</span>
         {collapsible && <span className="text-muted">· walkthrough</span>}
@@ -417,18 +444,21 @@ function Entry({
         </span>
       </header>
       {collapsed ? (
-        <p className="truncate px-4 pb-3 text-muted">{walkthroughSummary(item.body)}</p>
+        <p className="truncate px-4 py-3 text-muted">{walkthroughSummary(item.body)}</p>
       ) : body ? (
-        <div className="px-4 pb-3 pt-1">
+        <div className="px-4 py-3">
           <Markdown>{body}</Markdown>
         </div>
-      ) : (
-        <div className="pb-1.5" />
-      )}
+      ) : null}
       {item.kind !== "description" && (
-        <ReactionPills state={reactions} className="px-4 pb-3" />
+        <ReactionPills
+          state={reactions}
+          className={clsx("px-4 pb-3", !showsBody && "pt-3")}
+        />
       )}
-      {children}
+      {children && (
+        <div className={clsx(!showsBody && !showsReactions && "pt-3")}>{children}</div>
+      )}
     </section>
   );
 }
