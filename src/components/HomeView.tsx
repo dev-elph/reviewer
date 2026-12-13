@@ -167,7 +167,7 @@ export function HomeView({
     <div className="flex h-full flex-col">
       <header
         data-tauri-drag-region
-        className="flex h-11 shrink-0 items-center gap-3 border-b border-separator px-4"
+        className="flex h-11 shrink-0 items-center gap-3 border-b border-separator pr-4 titlebar-start"
       >
         <h1 className="text-base font-semibold">Home</h1>
       </header>

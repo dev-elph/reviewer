@@ -89,7 +89,7 @@ export function RepositoryView({
       {search.element}
       <header
         data-tauri-drag-region
-        className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
+        className="flex h-11 shrink-0 items-center gap-2 border-b border-separator pr-4 titlebar-start"
       >
         <h1 className="truncate text-base font-semibold">{repository.fullName}</h1>
         <Badge>
@@ -381,7 +381,7 @@ export function WelcomeView({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div data-tauri-drag-region className="h-11 shrink-0" />
+      <div data-tauri-drag-region className="h-11 shrink-0 border-b border-separator" />
       {banner}
       <div className="flex flex-1 items-center justify-center p-8">
         <div className="max-w-sm text-center">

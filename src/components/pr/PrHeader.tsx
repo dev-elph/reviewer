@@ -90,7 +90,7 @@ export function PrHeader({
     <header
       ref={header}
       data-tauri-drag-region
-      className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
+      className="flex h-11 shrink-0 items-center gap-2 border-b border-separator pr-4 titlebar-start"
     >
       <IconButton label="Back (Esc)" onClick={onBack} className="-ml-1">
         <BackIcon />

@@ -83,6 +83,13 @@ button {
   app-region: no-drag;
 }
 
+/* The start of a view's header (next to the sidebar). While the sidebar is folded to its rail the
+ * title bar runs across the window, and the traffic lights and the sidebar toggle reach over the
+ * header's start: `Sidebar.tsx` sets the room they need. */
+.titlebar-start {
+  padding-left: calc(1rem + var(--titlebar-inset, 0px));
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
