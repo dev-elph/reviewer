@@ -10,7 +10,7 @@ import { KebabHorizontalIcon } from "@primer/octicons-react";
 import { popUpMenu, type MenuEntries } from "../menu";
 import { Badge, Button, IconButton } from "../ui";
 import { CHIP, CopyChip, copyText } from "./CopyChip";
-import { TitleBarContent } from "../titleBar";
+import { TITLE_BAR_BACK, TitleBarContent } from "../titleBar";
 
 /** Header width from which the branches and the pinned revision show. */
 const ROOMY_FROM = 820;
@@ -92,7 +92,7 @@ export function PrHeader({
   const roomy = width === null || width >= ROOMY_FROM;
   return (
     <TitleBarContent ref={header} active={active}>
-      <IconButton label="Back (Esc)" onClick={onBack} className="-ml-1">
+      <IconButton label="Back (Esc)" onClick={onBack} className={TITLE_BAR_BACK}>
         <BackIcon />
       </IconButton>
       {title ?? (

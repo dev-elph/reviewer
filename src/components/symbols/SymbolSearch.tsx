@@ -498,7 +498,7 @@ export function useSymbolSearch(
       >
         <header
           data-tauri-drag-region
-          className="titlebar flex shrink-0 items-center gap-3 border-b border-separator pl-[84px] pr-3"
+          className="titlebar flex shrink-0 items-center gap-3 border-b border-separator pl-[79px] pr-3"
         >
           <div className="flex h-7 w-[min(30rem,45vw)] items-center gap-2 rounded-md border border-separator bg-raised px-2">
             <SearchIcon size={14} className="shrink-0 text-muted" />

@@ -16,8 +16,19 @@ const Slot = createContext<HTMLElement | null>(null);
 /** Gives views the title bar's slot for their headers. */
 export const TitleBarSlot = Slot.Provider;
 
-/** Room for the traffic lights (they end about 68px in). */
-const TRAFFIC_LIGHTS = 74;
+/**
+ * Room for the traffic lights. They end about 67px in, and the title bar's items keep one gap,
+ * 12px, between what you see of each: the lights, the sidebar toggle's icon, a back button's
+ * chevron (`TITLE_BAR_BACK`), the title. Its 20px-wide buttons hold a 14px icon, which leaves
+ * 4px of the toggle's box before its icon (75 + 4 = 67 + 12) and 8px after it, plus the
+ * slot's 8px before a title.
+ */
+const TRAFFIC_LIGHTS = 75;
+
+/** A back button first in a view's title bar header (`TitleBarContent`): 20px wide, its chevron
+ * 12px after the toggle's icon (it overlaps the slot's padding) and 12px before the title (it
+ * gives back 4px of the header's 8px gap). */
+export const TITLE_BAR_BACK = "-ml-[7px] -mr-1 !w-5";
 
 export function TitleBar({
   sidebarCollapsed,
@@ -38,7 +49,7 @@ export function TitleBar({
       <IconButton
         label={sidebarCollapsed ? "Show sidebar (⌘⇧S)" : "Hide sidebar (⌘⇧S)"}
         onClick={onToggleSidebar}
-        className="shrink-0"
+        className="!w-5 shrink-0"
       >
         <SidebarIcon />
       </IconButton>
