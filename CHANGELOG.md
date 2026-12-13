@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.6 — 2026-12-13
 
 ### Added
 - **Add to pending review** (⌘⇧↵ in the review dialog) sends your comments and queued replies to GitHub as your pending review, without submitting it: only you see them there, next to the ones a tool working as you adds. Your pending review shows in the PR's threads, its comments can be edited and deleted, and it moves to the revision you're on.
@@ -9,6 +9,7 @@
 ### Changed
 - One title bar runs across the window: the traffic lights, the sidebar toggle, then the view's header. Home and Repositories are rows at the top of the sidebar, and the folded sidebar is a narrow rail of icons.
 - The sidebar groups followed PRs under their repository, each group folding away from its name. A tall stack stays in one column instead of stepping right with every PR, and hovering a PR lights up its repository too.
+- Guided reads in a steadier order: a file's imports and constants come before its other changes instead of after them, a composition (a page putting components together, say) comes after the adoption groups it uses, and the files of an adoption group or of the file-level changes follow what they depend on instead of the alphabet.
 - Discussions read more clearly: each card has a header with who and when, approvals and change requests are tinted, and collapsible sections (CodeRabbit's) open as panels. CodeRabbit's severity badges and icons are drawn by Reviewer, so they work offline.
 
 ## 0.1.5 — 2026-12-02
