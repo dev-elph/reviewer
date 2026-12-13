@@ -35,6 +35,7 @@ import { useRowNavigation } from "./prs/rowNavigation";
 import { useScrollAnchor } from "./scrollAnchor";
 import { FilterBox, useFilterShortcut } from "./FilterBox";
 import { Button, Kbd, focusRing } from "./ui";
+import { TitleBarContent } from "./titleBar";
 
 export function HomeView({
   repositories,
@@ -165,12 +166,9 @@ export function HomeView({
 
   return (
     <div className="flex h-full flex-col">
-      <header
-        data-tauri-drag-region
-        className="titlebar flex shrink-0 items-center gap-3 border-b border-separator pr-4 titlebar-start"
-      >
+      <TitleBarContent active={active} className="gap-3">
         <h1 className="text-base font-semibold">Home</h1>
-      </header>
+      </TitleBarContent>
       {banner}
       <div ref={scroller} className="page-scroll flex-1">
         <div ref={content} className="mx-auto max-w-4xl space-y-6 px-6 py-5">

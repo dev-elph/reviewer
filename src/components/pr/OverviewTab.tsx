@@ -42,7 +42,7 @@ export function OverviewTab({
   return (
     <div className="page-scroll h-full">
       <div className="mx-auto flex max-w-5xl flex-col gap-6 p-4 lg:flex-row lg:items-start">
-        <article className="min-w-0 flex-1 rounded-lg border border-accent/40 bg-raised">
+        <article className="min-w-0 flex-1 rounded-lg border border-separator bg-raised">
           <header className="flex flex-wrap items-center gap-1.5 border-b border-separator px-4 py-2 text-sm">
             <span className="font-semibold">{author}</span>
             {pr.author?.isBot && <Badge>bot</Badge>}

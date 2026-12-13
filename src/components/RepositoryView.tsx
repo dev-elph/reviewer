@@ -19,6 +19,7 @@ import { useRowNavigation } from "./prs/rowNavigation";
 import { useSymbolSearch } from "./symbols/SymbolSearch";
 import { useScrollAnchor } from "./scrollAnchor";
 import { Badge, Button, Kbd, focusRing } from "./ui";
+import { TitleBarContent } from "./titleBar";
 
 /** The repository's tabs. */
 const TABS = [
@@ -87,10 +88,7 @@ export function RepositoryView({
   return (
     <div className="flex h-full flex-col">
       {search.element}
-      <header
-        data-tauri-drag-region
-        className="titlebar flex shrink-0 items-center gap-2 border-b border-separator pr-4 titlebar-start"
-      >
+      <TitleBarContent active={active}>
         <h1 className="truncate text-base font-semibold">{repository.fullName}</h1>
         <Badge>
           <BranchIcon width={12} height={12} />
@@ -124,7 +122,7 @@ export function RepositoryView({
             Remove…
           </Button>
         </div>
-      </header>
+      </TitleBarContent>
       {banner}
 
       <div
@@ -142,7 +140,7 @@ export function RepositoryView({
             aria-controls={`repository-panel-${id}`}
             onClick={() => setTab(id)}
             className={clsx(
-              "-mb-px inline-flex h-9 items-center gap-1.5 border-b-2 px-0.5 text-sm",
+              "-mb-px inline-flex h-8 items-center gap-1.5 border-b-2 px-0.5 text-sm",
               tab === id
                 ? "border-accent font-medium text-fg"
                 : "border-transparent text-muted hover:text-fg",
@@ -381,7 +379,6 @@ export function WelcomeView({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div data-tauri-drag-region className="titlebar shrink-0 border-b border-separator" />
       {banner}
       <div className="flex flex-1 items-center justify-center p-8">
         <div className="max-w-sm text-center">

@@ -354,6 +354,7 @@ export function FollowedPrView({
     <CurrentPr.Provider value={currentPr}>
     <div ref={root} className="flex h-full min-h-0 flex-col bg-window">
       <PrHeader
+        active={active}
         pr={pr}
         onBack={onBack}
         onUnfollow={onUnfollow}

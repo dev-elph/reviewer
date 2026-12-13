@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { PrLinks, type PrLinkHost } from "./components/conversation/links";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, useSidebarCollapsed } from "./components/Sidebar";
+import { TitleBar, TitleBarSlot } from "./components/titleBar";
 import { HomeView } from "./components/HomeView";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
@@ -54,6 +55,9 @@ const INFO_NOTICE_MS = 4000;
 
 export default function App() {
   const [repositories, setRepositories] = useState<Repository[] | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
+  /** Where views put their headers: the title bar, after the sidebar toggle. */
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   // The PR open at the last quit is reopened (dropped once the followed list loads, if unfollowed).
   const [restored] = useState(loadOpenPr);
   const [selectedId, setSelectedId] = useState<RepositoryId | null>(
@@ -576,13 +580,22 @@ export default function App() {
 
   return (
     <PrLinks.Provider value={prLinks}>
+    <TitleBarSlot value={titleSlot}>
     <div className="relative flex h-full">
       <ShortcutsOverlay />
       <Tooltips />
       <MenuHost />
       <DialogHost />
       <UpdateDialogHost />
+      <div className="flex min-w-0 flex-1 flex-col">
+      <TitleBar
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+        onSlot={setTitleSlot}
+      />
+      <div className="relative flex min-h-0 flex-1">
       <Sidebar
+        collapsed={sidebarCollapsed}
         repositories={repositories}
         homeOpen={view === "home"}
         onOpenHome={goHome}
@@ -689,15 +702,16 @@ export default function App() {
           ) : selected ? (
             repositoryView(selected, true)          ) : repositories ? (
             <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />
-          ) : (
-            <div data-tauri-drag-region className="titlebar" />
-          )}
+          ) : null}
         </div>
         {notice && <Toast notice={notice} onDismiss={() => setNotice(null)} />}
       </main>
+      </div>
+      </div>
       <DraftsPanelHost followed={followed} onOpenPr={selectPr} />
       <TriagePanelHost followed={followed} onOpenPr={selectPr} />
     </div>
+    </TitleBarSlot>
     </PrLinks.Provider>
   );
 }

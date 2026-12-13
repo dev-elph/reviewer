@@ -1208,7 +1208,7 @@ function CodePane({
   const slash = path.lastIndexOf("/");
   return (
     <>
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-separator px-4 text-sm">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-separator px-4 text-sm">
         {item.type === "symbol" && <KindBadge kind={item.symbol.kind} />}
         {item.type === "symbol" && (
           <span className="truncate font-mono text-[12.5px] font-semibold">

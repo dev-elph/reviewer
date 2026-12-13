@@ -3,15 +3,13 @@
  * version of Reviewer when there is one, drafts, settings).
  * Repositories are managed on the Repositories page (⌘0; ⌘1–⌘9 open one, and holding ⌘ shows
  * their numbers on the groups of followed PRs). Its width is dragged at its right edge and
- * remembered on this Mac (double-click the edge for the default). It collapses (its toggle, or ⌘⇧S)
- * to a narrow rail of icons, to leave the review more room; that's remembered too.
- * The title bar runs across the window above it: its share over the sidebar holds the traffic
- * lights (and the toggle at its end), then the view's header carries on. Folded, the traffic
- * lights reach over the start of the view's header, which makes room for them through
- * `--titlebar-inset` (see `.titlebar-start`).
+ * remembered on this Mac (double-click the edge for the default). It collapses (the toggle in the
+ * title bar, right of the traffic lights, or ⌘⇧S; see `useSidebarCollapsed`) to a narrow rail of
+ * icons, to leave the review more room; that's remembered too. It sits under the title bar
+ * (`titleBar.tsx`), which runs across the window.
  */
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent, ReactNode } from "react";
 import type { FollowedPr, GitHubStatus, Repository, SyncProgress } from "../lib/core";
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
@@ -19,12 +17,52 @@ import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
 import { UpdateFooterButton } from "./updates/UpdateButton";
 import { GearIcon, HomeIcon, RepoIcon } from "@primer/octicons-react";
-import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
 import { IconButton, Kbd, focusRing } from "./ui";
 import { useWindowWidth } from "./useWidth";
 
+/**
+ * Whether the sidebar is folded to its rail, and how to change it. ⌘⇧S toggles it. In a narrow
+ * window it folds on its own, leaving the review room; opening it there lasts until the window is
+ * wide again, and the preference stays as it was. Used once, by the app.
+ */
+export function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
+  const [collapsedPreference, setCollapsedPreference] = usePreference(SIDEBAR_COLLAPSED, false);
+  const narrow = useWindowWidth() < NARROW_BELOW;
+  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
+  useEffect(() => {
+    if (!narrow) setOpenWhileNarrow(false);
+  }, [narrow]);
+  const collapsed = narrow ? !openWhileNarrow : collapsedPreference;
+  const setCollapsed = useCallback(
+    (value: boolean) => (narrow ? setOpenWhileNarrow(!value) : setCollapsedPreference(value)),
+    [narrow, setCollapsedPreference],
+  );
+
+  // ⌘⇧S: show or hide the sidebar (with ⌘⇧D for the drafts panel and ⌘⇧L for the outline).
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (
+        event.metaKey &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        event.preventDefault();
+        setCollapsed(!collapsed);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [collapsed, setCollapsed]);
+
+  return [collapsed, setCollapsed];
+}
+
 export function Sidebar({
+  collapsed,
   repositories,
   homeOpen,
   onOpenHome,
@@ -40,6 +78,8 @@ export function Sidebar({
   githubStatus,
   onSyncNow,
 }: {
+  /** Folded to its rail (`useSidebarCollapsed`). */
+  collapsed: boolean;
   repositories: Repository[] | null;
   /** The home screen is showing. */
   homeOpen: boolean;
@@ -58,51 +98,17 @@ export function Sidebar({
   githubStatus: GitHubStatus | null;
   onSyncNow: () => void;
 }) {
-  const [collapsedPreference, setCollapsedPreference] = usePreference(SIDEBAR_COLLAPSED, false);
-  // In a narrow window the sidebar folds to its rail on its own, leaving the review room; opening
-  // it there lasts until the window is wide again, and the preference stays as it was.
-  const narrow = useWindowWidth() < NARROW_BELOW;
-  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
-  useEffect(() => {
-    if (!narrow) setOpenWhileNarrow(false);
-  }, [narrow]);
-  const collapsed = narrow ? !openWhileNarrow : collapsedPreference;
-  const setCollapsed = (value: boolean) =>
-    narrow ? setOpenWhileNarrow(!value) : setCollapsedPreference(value);
   const [savedWidth, setSavedWidth] = usePreference(SIDEBAR_WIDTH, DEFAULT_WIDTH);
   /** While dragging the edge: the width shown, saved on release. */
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const width = clampWidth(dragWidth ?? savedWidth);
 
-  // ⌘⇧S: show or hide the sidebar (with ⌘⇧D for the drafts panel and ⌘⇧L for the outline).
-  useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        setCollapsed(!collapsed);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-    // `setCollapsed` follows `narrow`.
-  }, [collapsed, narrow, setCollapsedPreference]);
-
-  // Folded, the traffic lights reach over the start of the view's header: it leaves them room.
-  useEffect(() => {
-    document.documentElement.style.setProperty(
-      "--titlebar-inset",
-      // Over the header's own 1rem of padding.
-      collapsed ? `${TRAFFIC_LIGHTS_END - RAIL_WIDTH - 16}px` : "0px",
-    );
-  }, [collapsed]);
-
   if (collapsed) {
     return (
-      <aside className="relative z-20 flex h-full shrink-0 flex-col" style={{ width: RAIL_WIDTH }}>
-        {/* The title bar's start (the traffic lights), as the view's header; drags the window. */}
-        <div data-tauri-drag-region className="titlebar shrink-0 border-b border-separator bg-window" />
-        <div className="flex min-h-0 flex-1 flex-col items-center border-r border-separator bg-sidebar">
+      <aside
+        className="flex h-full shrink-0 flex-col items-center border-r border-separator bg-sidebar"
+        style={{ width: RAIL_WIDTH }}
+      >
           <div className="flex flex-col items-center gap-1 pt-2">
             <RailButton label="Home (⌘⇧H)" current={homeOpen} onClick={onOpenHome}>
               <HomeIcon size={16} />
@@ -114,13 +120,6 @@ export function Sidebar({
             >
               <RepoIcon size={16} />
             </RailButton>
-            <IconButton
-              label="Show sidebar (⌘⇧S)"
-              onClick={() => setCollapsed(false)}
-              className="h-8 w-8"
-            >
-              <SidebarIcon width={16} height={16} />
-            </IconButton>
           </div>
           <div data-tauri-drag-region className="w-full flex-1" />
           <div className="flex flex-col items-center gap-1 pb-3">
@@ -131,24 +130,15 @@ export function Sidebar({
               <GearIcon size={16} />
             </RailButton>
           </div>
-        </div>
       </aside>
     );
   }
 
   return (
-    <aside className="relative z-20 flex h-full shrink-0 flex-col" style={{ width }}>
-      {/* The title bar's share over the sidebar: the traffic lights, and the toggle at its end. It
-          carries on as the view's header; drags the window. */}
-      <div
-        data-tauri-drag-region
-        className="titlebar flex shrink-0 items-center justify-end border-b border-separator bg-window pr-2"
-      >
-        <IconButton label="Hide sidebar (⌘⇧S)" onClick={() => setCollapsed(true)}>
-          <SidebarIcon />
-        </IconButton>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col border-r border-separator bg-sidebar">
+    <aside
+      className="relative flex h-full shrink-0 flex-col border-r border-separator bg-sidebar"
+      style={{ width }}
+    >
         <div className="px-2 pb-1 pt-2">
           <NavRow
             label="Home"
@@ -190,7 +180,6 @@ export function Sidebar({
             onClick={onOpenSettings}
           />
         </div>
-      </div>
       <ResizeEdge
         width={width}
         onDrag={setDragWidth}
@@ -206,8 +195,6 @@ export function Sidebar({
 const SIDEBAR_COLLAPSED = "sidebar.collapsed";
 /** The folded rail: its icons and a margin either side. */
 const RAIL_WIDTH = 48;
-/** Where the view's header can start its content, clear of the traffic lights. */
-const TRAFFIC_LIGHTS_END = 84;
 /** Below this window width the sidebar folds to its rail on its own. */
 const NARROW_BELOW = 1100;
 const SIDEBAR_WIDTH = "sidebar.width";

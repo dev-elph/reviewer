@@ -1486,7 +1486,7 @@ export function ViewerToolbar({
     </>
   );
   return (
-    <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
+    <div className="no-scrollbar flex h-8 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
       {view && (
         <div className="flex shrink-0 select-none items-center gap-2 text-xs">
           <span className="tabular-nums text-muted">

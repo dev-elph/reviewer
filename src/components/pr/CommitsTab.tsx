@@ -479,7 +479,7 @@ function CommitView({
   const message = commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject;
   return (
     <>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-separator pl-2 pr-3">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-separator pl-2 pr-3">
         <IconButton label="Back to the commits (Esc)" onClick={() => onOpen(null)}>
           <BackIcon />
         </IconButton>

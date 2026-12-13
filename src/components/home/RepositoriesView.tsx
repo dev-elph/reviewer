@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import type { Repository, RepositoryId } from "../../lib/core";
 import { RepositoriesTab } from "./RepositoriesTab";
+import { TitleBarContent } from "../titleBar";
 
 export function RepositoriesView({
   repositories,
@@ -25,12 +26,9 @@ export function RepositoriesView({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <header
-        data-tauri-drag-region
-        className="titlebar flex shrink-0 items-center gap-3 border-b border-separator pr-4 titlebar-start"
-      >
+      <TitleBarContent className="gap-3">
         <h1 className="text-base font-semibold">Repositories</h1>
-      </header>
+      </TitleBarContent>
       {banner}
       <div className="page-scroll flex-1">
         <div className="mx-auto max-w-4xl px-6 py-5">

@@ -83,18 +83,13 @@ button {
   app-region: no-drag;
 }
 
-/* The title bar: a header running across the window (the sidebar's share, then the view's header),
- * as tall as the traffic lights need to sit centred in it. Buttons in it are compact. */
+/* The title bar (`titleBar.tsx`) and the panel headers level with it: as tall as the traffic lights
+ * need to sit centred in it. Buttons in it are compact. */
 .titlebar {
   height: 32px;
 }
 .titlebar .h-7 {
   height: 24px;
-}
-/* The start of a view's header, next to the sidebar. While the sidebar is folded to its narrow rail
- * the traffic lights reach over it: `Sidebar.tsx` sets the room they need. */
-.titlebar-start {
-  padding-left: calc(1rem + var(--titlebar-inset, 0px));
 }
 
 ::-webkit-scrollbar {

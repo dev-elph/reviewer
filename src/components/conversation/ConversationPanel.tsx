@@ -232,7 +232,7 @@ export function ConversationView({
 
   return (
     <section aria-label="Discussions" className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-separator px-4 text-xs text-muted">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-separator px-4 text-xs text-muted">
         {!online && <Badge tone="warning">Offline</Badge>}
         {conversation?.fetchedAt ? (
           <RelativeTime

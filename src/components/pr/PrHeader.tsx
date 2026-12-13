@@ -10,6 +10,7 @@ import { KebabHorizontalIcon } from "@primer/octicons-react";
 import { popUpMenu, type MenuEntries } from "../menu";
 import { Badge, Button, IconButton } from "../ui";
 import { CHIP, CopyChip, copyText } from "./CopyChip";
+import { TitleBarContent } from "../titleBar";
 
 /** Header width from which the branches and the pinned revision show. */
 const ROOMY_FROM = 820;
@@ -63,6 +64,7 @@ export function usePrRefresh(pr: FollowedPr, onSynced?: () => void): PrRefresh {
  */
 export function PrHeader({
   pr,
+  active,
   onBack,
   onUnfollow,
   onClearReview,
@@ -71,6 +73,8 @@ export function PrHeader({
   title,
 }: {
   pr: FollowedPr;
+  /** The PR's view is the one shown: its header is in the title bar. */
+  active: boolean;
   /** In the title's place: the title as the stack's button. */
   title?: ReactNode;
   onBack: () => void;
@@ -83,15 +87,11 @@ export function PrHeader({
 }) {
   // In a narrow header the branches and the pinned revision give way to the title and buttons
   // (Overview shows them too).
-  const header = useRef<HTMLElement>(null);
+  const header = useRef<HTMLDivElement>(null);
   const width = useElementWidth(header);
   const roomy = width === null || width >= ROOMY_FROM;
   return (
-    <header
-      ref={header}
-      data-tauri-drag-region
-      className="titlebar flex shrink-0 items-center gap-2 border-b border-separator pr-4 titlebar-start"
-    >
+    <TitleBarContent ref={header} active={active}>
       <IconButton label="Back (Esc)" onClick={onBack} className="-ml-1">
         <BackIcon />
       </IconButton>
@@ -115,7 +115,7 @@ export function PrHeader({
           onClearReview={onClearReview}
         />
       </div>
-    </header>
+    </TitleBarContent>
   );
 }
 

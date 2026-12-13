@@ -22,6 +22,7 @@ import { McpSection } from "./settings/McpSection";
 import { StorageSection } from "./settings/StorageSection";
 import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
 import { usePreference } from "./diff/preferences";
+import { TitleBarContent } from "./titleBar";
 
 const SETTINGS_TAB = "settings.tab";
 import { toggleShortcutsOverlay } from "./shortcuts/ShortcutsOverlay";
@@ -70,10 +71,7 @@ export function SettingsView({
 
   return (
     <div className="flex h-full flex-col">
-      <header
-        data-tauri-drag-region
-        className="titlebar flex shrink-0 items-center gap-2 border-b border-separator pr-4 titlebar-start"
-      >
+      <TitleBarContent>
         <h1 className="text-base font-semibold">Settings</h1>
         <div className="ml-auto flex items-center gap-2">
           <Button onClick={toggleShortcutsOverlay} title="Keyboard shortcuts (⌘.)">
@@ -83,7 +81,7 @@ export function SettingsView({
             Done
           </Button>
         </div>
-      </header>
+      </TitleBarContent>
       {banner}
       <div
         role="tablist"
@@ -98,7 +96,7 @@ export function SettingsView({
             aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={clsx(
-              "-mb-px inline-flex h-9 items-center border-b-2 px-0.5 text-sm",
+              "-mb-px inline-flex h-8 items-center border-b-2 px-0.5 text-sm",
               tab === id
                 ? "border-accent font-medium text-fg"
                 : "border-transparent text-muted hover:text-fg",

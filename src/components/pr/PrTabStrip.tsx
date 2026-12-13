@@ -41,7 +41,7 @@ export function PrTabStrip({
   };
 
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-separator pl-3 pr-4">
+    <div className="flex h-8 shrink-0 items-stretch border-b border-separator pl-3 pr-4">
       <div
         role="tablist"
         aria-label="Pull request"
