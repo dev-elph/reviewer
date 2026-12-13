@@ -401,6 +401,38 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .hc .ct { margin-top: 22px; font-size: 28px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .hc .band { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; }
 
+/* Agents over MCP: Reviewer and a terminal side by side, swiped like Spaces. The terminal sits on
+   the left, so going to it swipes right and coming back swipes left. */
+.mc { background: radial-gradient(60% 80% at 20% 30%, rgba(61,139,255,.35), transparent 70%), radial-gradient(60% 80% at 85% 70%, rgba(171,125,248,.3), transparent 70%), #141826; }
+.mc-track { display: flex; gap: 28px; height: 100%; transform: translateX(calc(-100% - 28px)); transition: transform .8s cubic-bezier(.65,0,.35,1); }
+.mc.term .mc-track { transform: none; }
+.mc-win { position: relative; flex: 0 0 100%; height: 100%; overflow: hidden; border-radius: 11px; background: rgb(var(--w)); }
+.idc { margin: 6px 12px 6px 64px; }
+.idc .acts { margin-left: auto; display: flex; gap: 14px; padding-right: 4px; font-size: 12px; color: rgb(var(--tf)); }
+.idc .acts .del { color: rgb(var(--dg)); }
+.idc .body code { font: 12px var(--mono); padding: 0 4px; border-radius: 4px; background: rgb(var(--tf) / .08); }
+.idc.fade { opacity: 0; transition: opacity .4s; }
+/* The terminal: an agent's transcript and its prompt. */
+.tm { display: flex; flex-direction: column; background: #121214; font: 12px/18px var(--mono); }
+.tm-h { position: relative; flex: none; display: flex; align-items: center; height: 36px; padding: 0 14px; border-bottom: 1px solid rgb(255 255 255 / .06); }
+.tm-h .t { position: absolute; left: 0; right: 0; text-align: center; font: 500 12px var(--sans); color: rgb(var(--tm)); pointer-events: none; }
+.tm-log { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px 16px 4px; }
+.tl { flex: none; display: flex; gap: 8px; margin-top: 10px; color: rgb(var(--tf)); animation: tl-in .25s ease both; }
+@keyframes tl-in { from { opacity: 0; transform: translateY(4px); } }
+.tl.res { margin-top: 1px; padding-left: 4px; color: rgb(var(--tm)); }
+.tl.res span:first-child { color: rgb(var(--ts)); }
+.tl.sys { align-items: center; color: rgb(var(--ts)); }
+.tl.sys i { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--ok)); }
+.tl.you { margin-left: -8px; margin-right: -8px; padding: 4px 8px; border-radius: 6px; background: rgb(255 255 255 / .06); }
+.tl.you::before { content: "›"; color: rgb(var(--tm)); }
+.tl .b { flex: none; }
+.tl.tool .b { color: rgb(var(--ok)); }
+.tl.tool.run .b { color: rgb(var(--tm)); animation: blink .6s steps(1) infinite; }
+.tl b { font-weight: 600; }
+.tm-in { flex: none; display: flex; gap: 8px; min-height: 34px; margin: 6px 12px 12px; padding: 7px 10px; border: 1px solid rgb(255 255 255 / .16); border-radius: 8px; color: rgb(var(--tf)); }
+.tm-in .p { color: rgb(var(--tm)); }
+.tm-in .q::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 1px; vertical-align: -3px; background: rgb(var(--tf) / .75); animation: blink 1s steps(1) infinite; }
+
 /* Safety */
 .panel { background: var(--card); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 18px; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8); }
 .shield-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -806,9 +838,32 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   </div>
 </section>
 
-<!-- 7. Safety -->
-<section class="feature" id="safety">
+<!-- 7. Agents over MCP -->
+<section class="feature" id="agents">
   <div class="wrap feature-grid">
+    <div class="reveal">
+      <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m6.5 9 3 3-3 3M12 15h5"/></svg></div>
+      <h2>Reviewing with an agent? Its findings become your drafts</h2>
+      <p class="lead">Turn on MCP in Settings, and Claude Code, Codex or another coding agent sees the PR you have open and can leave drafts, replies and reactions in your review. You read them and publish; nothing reaches GitHub before that.</p>
+      <ul class="points">
+        <li><span><b>It knows what you're looking at:</b> the PR, the lines you focused and the exact commits you're reviewing.</span></li>
+        <li><span><b>It reads the code from your clone,</b> at that revision. Reviewer only tells it where to look.</span></li>
+        <li><span><b>It writes drafts, nothing more:</b> comments on lines or files, replies to threads and reactions, each yours to edit, delete or publish.</span></li>
+        <li><span><b>One line to connect it;</b> Settings › MCP has it ready to copy for Claude Code, Codex and Antigravity.</span></li>
+      </ul>
+    </div>
+    <div class="reveal">
+      <div class="slot" aria-hidden="true">
+        <div class="app mc" id="mc" data-w="600" style="height:430px"></div>
+      </div>
+      <p class="caption">You ask Claude Code about the lines you're reading in Reviewer. It checks how <code>is_winter</code> is used, then writes down what you agreed at refinement as a draft on those lines.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8. Safety -->
+<section class="feature" id="safety">
+  <div class="wrap feature-grid flip">
     <div class="reveal">
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
       <h2>Every call to GitHub is on a fixed list</h2>
@@ -822,7 +877,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     </div>
     <div class="panel reveal" aria-hidden="true">
       <div class="shield-grid">
-        <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>24 operations</b><span>13 reads and 11 writes, nothing else.</span></div>
+        <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>26 operations</b><span>13 reads and 13 writes, nothing else.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><b>Keychain</b><span>Your GitHub token, nowhere else.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b>Audit log</b><span>When, what, and what GitHub answered.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg><b>Read-only mode</b><span>Browse and review with no write access.</span></div>
@@ -1546,6 +1601,90 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   $("#home").innerHTML = `
     <div class="prh"><div class="lights"><i></i><i></i><i></i></div><b style="font-size:13px">Home</b></div>
     <div class="cards">${CARDS.map(([label, ic, count, band]) => `<div class="hc"><span class="lb">${icon(ic)}${label}</span><span class="ct">${count}</span><span class="band" style="background:${band}"></span></div>`).join("")}</div>`;
+
+  // ════════ 07 Agents: Claude Code, over MCP, leaves a draft on the lines you're reading ════════
+  const mc = $("#mc");
+  const [mcH0, mcS0, mcL0] = HERO_HUNKS[0];
+  const [mcH1, mcS1, mcL1] = HERO_HUNKS[1];
+  mc.innerHTML = `
+    <div class="mc-track" id="mc-track">
+      <div class="mc-win tm">
+        <div class="tm-h"><div class="lights"><i></i><i></i><i></i></div><span class="t">claude · ~/code/greenhouse</span></div>
+        <div class="tm-log" id="mc-log"></div>
+        <div class="tm-in"><span class="p">›</span><span class="q" id="mc-q"></span></div>
+      </div>
+      <div class="mc-win">
+        <div class="prh"><div class="lights"><i></i><i></i><i></i></div><span class="ttl"><b>Feeding: fertilize every two weeks, rest in winter</b></span><span class="badge ok">Open</span></div>
+        <div class="stream" style="height:386px"><div class="stream-in" style="transition:none">
+          <div class="fcard">${fileHead(MODELS, 0, 3)}<div class="fb">${gap(7)}${hunk(mcH0, mcS0, mcL0, { cls: "focus" })}${gap(25)}${hunk(mcH1, mcS1, mcL1)}</div><div class="fcap"></div></div>
+        </div></div>
+      </div>
+    </div>`;
+  // The draft the agent writes, under the lines you focused (9–11: is_winter).
+  $('.hunk.focus .ln[data-n="11"]', mc).insertAdjacentHTML("afterend", `
+    <div class="dc idc hide" id="mc-draft">
+      <div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Lines 9–11</span><span class="acts"><span>Edit</span><span class="del">Delete</span></span></div>
+      <div class="body">At refinement we agreed that winter follows each greenhouse's hemisphere, not fixed months. Could <code>is_winter</code> take the greenhouse, so the one in Sydney rests from June to August?</div>
+    </div>`);
+  const mcLog = $("#mc-log");
+  const mcQ = $("#mc-q");
+  const mcDraft = $("#mc-draft");
+  const mcAdd = (cls, html) => {
+    mcLog.insertAdjacentHTML("beforeend", `<div class="tl ${cls}">${html}</div>`);
+    return mcLog.lastElementChild;
+  };
+  // You type in the prompt; Enter moves it into the transcript.
+  async function mcType(text) {
+    for (let i = 1; i <= text.length; i++) { mcQ.textContent = text.slice(0, i); await sleep(text[i - 1] === " " ? 55 : 30); }
+    await sleep(450);
+    mcQ.textContent = "";
+    mcAdd("you", `<span>${esc(text)}</span>`);
+  }
+  // A tool call: its bullet blinks while it runs, then its result shows under it.
+  async function mcTool(label, result) {
+    const row = mcAdd("tool run", `<span class="b">●</span><span>${label}</span>`);
+    await sleep(900);
+    row.classList.remove("run");
+    mcAdd("res", `<span>└</span><span>${result}</span>`);
+    await sleep(600);
+  }
+  const mcSay = (text) => mcAdd("say", `<span class="b">●</span><span>${text}</span>`);
+  function mcReset() {
+    mcLog.innerHTML = "";
+    mcAdd("sys", `<i></i><span>reviewer · MCP connected</span>`);
+    mcQ.textContent = "";
+    mcDraft.classList.add("hide");
+    mcDraft.classList.remove("fade");
+    mc.classList.remove("term");
+  }
+  mcReset();
+  if (reduce) {
+    mcDraft.classList.remove("hide");
+  } else {
+    loop(mc, async () => {
+      mcReset();
+      await sleep(2200);
+      mc.classList.add("term");
+      await sleep(1200);
+      await mcType("Look at the lines I have open in Reviewer. Who relies on is_winter?");
+      await sleep(500);
+      await mcTool(`<b>reviewer</b> · get_current_view`, "Feeding: fertilize every two weeks, rest in winter · models.py, lines 9–11");
+      await mcTool(`<b>Search</b>(is_winter)`, "4 uses in 4 files");
+      mcSay("Watering, feeding, the API and the weekly report all rest on it. It hard-codes November to February, so every greenhouse follows the northern calendar.");
+      await sleep(3000);
+      await mcType("At refinement we agreed winter follows each greenhouse's hemisphere. Leave a draft on these lines.");
+      await sleep(500);
+      await mcTool(`<b>reviewer</b> · create_draft<span class="c-subtle">(models.py, lines 9–11)</span>`, "Draft added to your review");
+      mcSay("Done: it's waiting in your review in Reviewer. Nothing was sent to GitHub.");
+      await sleep(2400);
+      mc.classList.remove("term");
+      await sleep(1000);
+      mcDraft.classList.remove("hide");
+      await sleep(5500);
+      mcDraft.classList.add("fade");
+      await sleep(500);
+    });
+  }
 })();
 </script>
 <script>
