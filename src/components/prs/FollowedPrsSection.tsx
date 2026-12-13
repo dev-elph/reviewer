@@ -315,7 +315,7 @@ export function FollowedPrsSection({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       {groups.map(({ repositoryId, prs }) => {
         const repository = repositories?.find((r) => r.id === repositoryId);
         const keyOf = (number: number) => `${repositoryId}#${number}`;
@@ -344,14 +344,14 @@ export function FollowedPrsSection({
           // repository the PR belongs to.
           <div
             key={repositoryId}
-            className="group/repo -mx-1 rounded-lg px-1 pb-1 transition-colors duration-100 hover:bg-fg/[0.035]"
+            className="group/repo -mx-1 rounded-lg p-1 transition-colors duration-100 hover:bg-fg/[0.035]"
           >
             <button
               type="button"
               aria-expanded={!repositoryFolded}
               onClick={() => setFoldedRepository(repositoryId, !repositoryFolded)}
               className={clsx(
-                "relative flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs",
+                "relative flex h-7 w-full items-center gap-1 rounded-md pl-1 pr-1.5 text-left text-xs",
                 focusRing,
               )}
               title={`${repository?.fullName ?? "Repository"}: ${repositoryFolded ? "show" : "hide"} its PRs`}
@@ -364,14 +364,14 @@ export function FollowedPrsSection({
                 </span>
               </span>
               {repositoryFolded && (
-                <span className="ml-auto shrink-0 pr-1 text-2xs tabular-nums text-subtle">
+                <span className="ml-auto shrink-0 pr-0.5 text-2xs tabular-nums text-subtle">
                   {prs.length}
                 </span>
               )}
               {/* Over the end of a long name, rather than shortening every name. */}
               <RepositoryNumber
                 number={repositoryNumber(repositories, repositoryId)}
-                className="absolute right-1 top-1/2 -translate-y-1/2"
+                className="absolute right-2 top-1/2 -translate-y-1/2"
               />
             </button>
             {!repositoryFolded && (
