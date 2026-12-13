@@ -350,3 +350,115 @@ fn modules_are_python_modules_packages_and_apps() {
     assert_eq!(module_of("tool/cli.py"), "tool");
     assert_eq!(module_of("README.md"), "(root)");
 }
+
+/// `app/pricing.py`'s module-level code (a constant other files read) uses its own classes, and
+/// its classes and the constant are used across files: all three are new concepts.
+fn pricing_fixture() -> Fixture {
+    let pricing = |v: u32| {
+        format!(
+            "class RuleType:\n    FIXED = 'fixed'\n    RANGE = 'range{v}'\n\n\nclass Rule:\n    def __init__(self, kind):\n        self.kind = kind\n        self.version = {v}\n\n\nRULE_TYPES = [RuleType.FIXED, RuleType.RANGE, {v}]\n"
+        )
+    };
+    let user = |name: &str, n: u32| {
+        format!(
+            "from app.pricing import RULE_TYPES, Rule, RuleType\n\n\ndef {name}_a():\n    return Rule(RuleType.FIXED), RULE_TYPES, {n}\n\n\ndef {name}_b():\n    return Rule(RuleType.RANGE), RULE_TYPES, {n}\n"
+        )
+    };
+    Fixture::new()
+        .modified("app/pricing.py", &pricing(1), &pricing(2))
+        .modified("app/fees.py", &user("fee", 1), &user("fee", 2))
+        .modified("app/quotes.py", &user("quote", 1), &user("quote", 2))
+}
+
+#[test]
+fn a_files_module_level_step_comes_before_its_other_steps() {
+    let s = pricing_fixture().build();
+    let concepts = section_node_ids(&s, "concepts: New concepts");
+    let at = |id: &str| {
+        concepts
+            .iter()
+            .position(|c| c == id)
+            .unwrap_or_else(|| panic!("{id} isn't a concept: {concepts:?}"))
+    };
+    // Its imports and constants sit at the top of the file: read before the classes below them,
+    // although the constant uses one of them.
+    assert!(at("app/pricing.py#module") < at("app/pricing.py#class:RuleType"));
+    assert!(at("app/pricing.py#module") < at("app/pricing.py#method:Rule.__init__"));
+}
+
+#[test]
+fn a_composition_comes_after_the_adoption_group_it_uses() {
+    let site = |name: &str| {
+        (
+            format!("def {name}(x):\n    return str(x)\n"),
+            format!("from lib.fmt import money\n\n\ndef {name}(x):\n    return money(x)\n"),
+        )
+    };
+    let (a_old, a_new) = site("show_a");
+    let (b_old, b_new) = site("show_b");
+    let chain = |name: &str| {
+        (
+            format!(
+                "def {name}_core():\n    return 1\n\n\ndef {name}():\n    return {name}_core()\n"
+            ),
+            format!(
+                "def {name}_core():\n    return 2\n\n\ndef {name}():\n    return {name}_core() + 1\n"
+            ),
+        )
+    };
+    let (alpha_old, alpha_new) = chain("alpha");
+    let (beta_old, beta_new) = chain("beta");
+    let s = Fixture::new()
+        .unchanged("lib/fmt.py", "def money(cents):\n    return f'{cents / 100:.2f}'\n")
+        .modified("app/a.py", &a_old, &a_new)
+        .modified("app/b.py", &b_old, &b_new)
+        .modified("app/alpha.py", &alpha_old, &alpha_new)
+        .modified("app/beta.py", &beta_old, &beta_new)
+        .modified(
+            "app/page.py",
+            "from app.a import show_a\nfrom app.alpha import alpha\nfrom app.beta import beta\n\n\ndef page():\n    return show_a(1), alpha(), beta()\n",
+            "from app.a import show_a\nfrom app.alpha import alpha\nfrom app.beta import beta\n\n\ndef page():\n    return [show_a(1), alpha(), beta()]\n",
+        )
+        .build();
+    // The page composes two threads and one of the adoption group's sites: it's read once all
+    // three have been.
+    assert_eq!(
+        sections(&s),
+        [
+            "thread: alpha",
+            "thread: beta",
+            "adoption: Adopting money",
+            "composition: page"
+        ]
+    );
+}
+
+#[test]
+fn an_adoption_groups_sites_come_in_dependency_order() {
+    // Three files' module-level code starts using `money`; `app/a.py`'s also reads `app/b.py`'s.
+    let s = Fixture::new()
+        .unchanged("lib/fmt.py", "def money(cents):\n    return f'{cents / 100:.2f}'\n")
+        .modified(
+            "app/a.py",
+            "from app.b import B_LABEL\n\nA_LABEL = str(1) + B_LABEL\n",
+            "from app.b import B_LABEL\nfrom lib.fmt import money\n\nA_LABEL = money(1) + B_LABEL\n",
+        )
+        .modified(
+            "app/b.py",
+            "B_LABEL = str(2)\n",
+            "from lib.fmt import money\n\nB_LABEL = money(2)\n",
+        )
+        .modified(
+            "app/c.py",
+            "C_LABEL = str(3)\n",
+            "from lib.fmt import money\n\nC_LABEL = money(3)\n",
+        )
+        .build();
+    let ids = section_node_ids(&s, "adoption: Adopting money");
+    let at = |id: &str| {
+        ids.iter()
+            .position(|c| c == id)
+            .unwrap_or_else(|| panic!("{id}: {ids:?}"))
+    };
+    assert!(at("app/b.py#module") < at("app/a.py#module"), "{ids:?}");
+}

@@ -15,18 +15,21 @@
 //!    concepts, or a file whose only change is module-level, is an adoption site. It adopts
 //!    what its existing code started using (a new concept, a moved module, an unchanged library
 //!    it switched to) and the concepts it uses; sites group by the target most sites adopt.
-//!    Two or more sites make a group.
+//!    Two or more sites make a group; its sites come in dependency order, ties by path.
 //! 5. **Removals:** deleted code clustered by old-side edges, in dependency order, then the
 //!    lone one-step threads that only dropped it.
 //! 6. **Compositions:** hubs, changed code nothing changed uses whose dependencies would
 //!    otherwise fall into 3+ separate threads (a page composing hooks, a DI container), each
-//!    read right after the last thread it composes.
+//!    read right after the last thread it composes, or after the last adoption group it
+//!    composes when it uses one.
 //! 7. **Resources:** whole files without edges. 8. **File-level changes:** files whose only
 //!    change is module-level. 9. **Tests** without one clear subject. 10. **Noise.**
 //!
 //! Module-level code is a file's **preamble** (shown before the file's first step), unless
-//! changed symbols in other files use it (a TS type, a constant): then it is a step like any
-//! other.
+//! changed symbols in other files use it (a TS type, a constant): then it is a step of its own.
+//! Either way it leads its file: a step of its own placed after the file's first step (it lists
+//! the file's own symbols, say) moves to right before it, so imports and constants are read at
+//! the top of the file, as they're written.
 //!
 //! A test goes right after its subject: the changed code it uses directly (concepts aside),
 //! when that sits in one section; otherwise word overlap between its names and a step's names
@@ -344,8 +347,32 @@ pub(crate) fn arrange(
             }
             continue;
         }
+        // Sites in dependency order (module-level code reading another site's), ties by path.
         group.sort_by(|a, b| key(a.steps[0]).cmp(&key(b.steps[0])));
-        let mut steps: Vec<Vec<usize>> = group.into_iter().map(|site| site.steps).collect();
+        let site_of: HashMap<usize, usize> = group
+            .iter()
+            .enumerate()
+            .flat_map(|(g, site)| site.steps.iter().map(move |&i| (i, g)))
+            .collect();
+        let site_deps: Vec<(usize, usize)> = group
+            .iter()
+            .flat_map(|site| site.steps.iter())
+            .flat_map(|&i| out_new[i].iter().map(move |(t, _)| (i, *t)))
+            .collect();
+        let adj = project(&site_deps, &site_of);
+        let adj: Vec<Vec<usize>> = (0..group.len())
+            .map(|g| adj.get(g).cloned().unwrap_or_default())
+            .collect();
+        let keys: Vec<_> = group.iter().map(|site| key(site.steps[0])).collect();
+        let order: Vec<usize> = order_groups(&adj, &keys, deps_first)
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut sites: Vec<Option<Site>> = group.into_iter().map(Some).collect();
+        let mut steps: Vec<Vec<usize>> = order
+            .into_iter()
+            .filter_map(|g| sites[g].take().map(|site| site.steps))
+            .collect();
         // What's adopted, read first when it has no place of its own (a moved module's code,
         // a resource): the symbol itself, or the file's module code or whole-file node.
         let (path, symbol) = &adopted_target;
@@ -483,14 +510,29 @@ pub(crate) fn arrange(
             .map(|p| concept_nodes[p])
             .collect(),
     );
-    // A hub (composition) is read right after the last thread it composes.
+    // A hub (composition) is read right after the last thread it composes, or after the last
+    // adoption group it composes when it uses one (adoption groups come after the threads).
     let thread_of: HashMap<usize, usize> = kept
         .iter()
         .enumerate()
         .flat_map(|(t, (_, steps))| steps.iter().map(move |&i| (i, t)))
         .collect();
+    let adoption_of: HashMap<usize, usize> = adoption
+        .iter()
+        .enumerate()
+        .flat_map(|(a, (_, sites))| sites.iter().flatten().map(move |&i| (i, a)))
+        .collect();
     let mut compositions: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut after_adoption: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for h in sorted(&|i| hub[i]) {
+        let in_adoption = out_new[h]
+            .iter()
+            .filter_map(|(d, _)| adoption_of.get(d).copied())
+            .max();
+        if let Some(a) = in_adoption {
+            after_adoption.entry(a).or_default().push(h);
+            continue;
+        }
         let last = out_new[h]
             .iter()
             .filter_map(|(d, _)| thread_of.get(d).copied())
@@ -524,7 +566,7 @@ pub(crate) fn arrange(
             );
         }
     }
-    for ((path, symbol), groups) in adoption {
+    for (a, ((path, symbol), groups)) in adoption.into_iter().enumerate() {
         let shown = if symbol == "*" {
             // A folder: its last two segments.
             let segments: Vec<&str> = path.trim_end_matches('/').rsplit('/').take(2).collect();
@@ -543,6 +585,14 @@ pub(crate) fn arrange(
             format!("Adopting {shown}"),
             groups.into_iter().flatten().collect(),
         );
+        for h in after_adoption.remove(&a).unwrap_or_default() {
+            push(
+                SectionKind::Composition,
+                format!("composition:{}", drafts[h].id),
+                display(h),
+                vec![h],
+            );
+        }
     }
     for ((root, members), mut dropped) in removals.into_iter().zip(droppers) {
         dropped.sort_by_key(|&i| key(i));
@@ -559,6 +609,35 @@ pub(crate) fn arrange(
         "Resources".into(),
         sorted(&|i| role[i] == Role::Resource && !moved.contains(&i)),
     );
+
+    // ── Module-level steps lead their file ──────────────────────────────────────────────────
+    // Module-level code that other files' code uses is a step of its own, placed by what it
+    // depends on, which can be its own file's symbols (a constant listing them, an export).
+    // The reader still meets it at the top of the file: it moves to right before the file's
+    // first step, as a preamble would be.
+    let first_of = |sections: &[Draft], path: &str| -> Option<(usize, usize)> {
+        sections.iter().enumerate().find_map(|(s, section)| {
+            section
+                .steps
+                .iter()
+                .position(|&i| drafts[i].path == path)
+                .map(|p| (s, p))
+        })
+    };
+    for m in (0..n).filter(|&i| drafts[i].kind == NodeKind::Module && role[i] == Role::Code) {
+        let at = sections
+            .iter()
+            .enumerate()
+            .find_map(|(s, section)| section.steps.iter().position(|&i| i == m).map(|p| (s, p)));
+        let (Some((ms, mp)), Some((fs, fp))) = (at, first_of(&sections, &drafts[m].path)) else {
+            continue;
+        };
+        if (fs, fp) < (ms, mp) {
+            sections[ms].steps.remove(mp);
+            sections[fs].steps.insert(fp, m);
+        }
+    }
+    sections.retain(|section| !section.steps.is_empty());
 
     // ── Tests ───────────────────────────────────────────────────────────────────────────────
     let mut position: HashMap<usize, (usize, usize)> = HashMap::new();
