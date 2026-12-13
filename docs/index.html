@@ -766,13 +766,14 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
         <li><span><b>The code is pinned:</b> you move to the author's new push when you choose, and your drafts move with you.</span></li>
         <li><span><b>Images and videos in comments</b> are downloaded too, private repositories included.</span></li>
         <li><span><b>Send now</b> posts a single reply right away; the rest goes out with your review.</span></li>
+        <li><span><b>Add to pending review</b> sends your comments to GitHub without submitting: only you see them there, next to any a tool working as you adds, until you publish.</span></li>
       </ul>
     </div>
     <div class="reveal">
       <div class="slot" aria-hidden="true">
         <div class="app offline" id="dp" data-w="540" data-max="1.05" style="height:468px"></div>
       </div>
-      <p class="caption">Written offline: a reply that resolves a thread, a 👍 and two comments. Back online, one Publish sends them all.</p>
+      <p class="caption">Written offline: a reply that resolves a thread, a 👍 and two comments. Back online, one Publish sends them all, or Add to pending review puts the comments in your pending review on GitHub, seen only by you.</p>
     </div>
   </div>
 </section>
@@ -1421,7 +1422,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     <div class="ob-h">${icon("plane", "i c-muted")}<b>Outbox</b><span class="c-muted tnum" id="ob-n"></span><span class="r">Sent with your next review</span></div>
     <div class="grp" style="border-bottom:1px solid rgb(var(--sp))">
       <div class="grp-h"><span class="t">${PR3}</span></div>
-      <div class="dc hide" data-d="0"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="cb">Send now</span></div>
+      <div class="dc hide" data-d="0" id="dp-reply"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="cb">Send now</span></div>
         <div class="ctx"><span class="mono">api.py:51</span> · An unknown day name raises a KeyError here…</div>
         <div class="body">The new revision answers it with a 400 that names the day.</div></div>
       <div class="dc hide" data-d="1"><div class="dc-t"><span class="tag">Queued reaction</span><span class="c-muted">Adds your <span class="emo">👍</span></span><span class="cb">Send now</span></div>
@@ -1442,11 +1443,21 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
         <div class="opts"><span class="opt on"><i></i>Comment</span><span class="opt"><i></i>Approve</span><span class="opt"><i></i>Request changes</span></div>
         <div class="c-muted" style="font-size:12px">2 comments · 1 reply, 1 resolve, 1 reaction</div>
       </div>
-      <div class="dlg-f"><span class="b2">Cancel</span><span class="b2 pri" id="dp-pub">Publish</span></div>
+      <div class="dlg-f"><span class="b2">Cancel</span><span class="b2" id="dp-add">Add to pending review</span><span class="b2 pri" id="dp-pub">Publish</span></div>
     </div></div>
-    <div class="toast" id="dp-toast">${icon("check-circle")}Published to #3 as one review</div>
+    <div class="toast" id="dp-toast"></div>
     <div class="keycast" id="dp-key">⌘↵</div>`;
   const cards = $$(".dc", dp).sort((a, b) => a.dataset.d - b.dataset.d);
+  // After Add to pending review the reply is on GitHub, and the resolve after it stays queued
+  // until the review is published.
+  function dpReplyLanded(landed) {
+    const reply = $("#dp-reply");
+    $(".tag", reply).textContent = landed ? "Queued resolve" : "Queued reply";
+    $(".dc-t .c-muted", reply).textContent = landed ? "once your review is published" : "and resolves the thread";
+    $(".body", reply).style.display = landed ? "none" : "";
+  }
+  const dpToast = (text) => { $("#dp-toast").innerHTML = icon("check-circle") + text; };
+  let dpRound = 0;
   // Cards show in the panel's order, top to bottom: the outbox's two, then the two drafts. A group
   // (and the outbox's header) shows once it holds a card; "No drafts" until the first draft.
   function dpShow(shown) {
@@ -1461,9 +1472,11 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     dpShow(cards.length);
   } else {
     loop(dp, async () => {
+      const pending = dpRound++ % 2 === 1;
       dp.classList.add("offline");
       dp.classList.remove("online");
       $("#dp-status").textContent = "Offline";
+      dpReplyLanded(false);
       dpShow(0);
       await sleep(1000);
       for (let i = 1; i <= cards.length; i++) { dpShow(i); await sleep(1500); }
@@ -1474,12 +1487,21 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       await sleep(1600);
       $("#dp-dlg").classList.add("show");
       await sleep(1900);
-      keycast($("#dp-key"), "⌘↵", 600);
-      $("#dp-pub").classList.add("press");
+      const button = $(pending ? "#dp-add" : "#dp-pub");
+      keycast($("#dp-key"), pending ? "⌘⇧↵" : "⌘↵", 600);
+      button.classList.add("press");
       await sleep(300);
-      $("#dp-pub").classList.remove("press");
+      button.classList.remove("press");
       $("#dp-dlg").classList.remove("show");
-      dpShow(0);
+      if (pending) {
+        // The two comments and the reply are pending on GitHub; the 👍 and the resolve wait here.
+        dpReplyLanded(true);
+        dpShow(2);
+        dpToast("3 comments in your pending review on #3, seen only by you");
+      } else {
+        dpShow(0);
+        dpToast("Published to #3 as one review");
+      }
       $("#dp-toast").classList.add("show");
       await sleep(2600);
       $("#dp-toast").classList.remove("show");
