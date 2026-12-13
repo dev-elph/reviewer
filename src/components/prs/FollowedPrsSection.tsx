@@ -14,7 +14,7 @@ import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
 import { UnpublishedDraftsMark } from "../triage/TriageButtons";
 import { focusRing } from "../ui";
 import { RepositoryNumber, repositoryNumber } from "../repositoryShortcuts";
-import { RepoIcon } from "@primer/octicons-react";
+import { ChevronDownIcon, ChevronRightIcon } from "@primer/octicons-react";
 import { FollowEye } from "./followStack";
 import { LayersIcon, RefreshIcon } from "./icons";
 import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
@@ -239,8 +239,36 @@ function useFoldedStacks(): [ReadonlySet<string>, (key: string, folded: boolean)
   return [folded, set];
 }
 
+/** Repositories whose followed PRs are folded away, remembered on this Mac. */
+const FOLDED_REPOSITORIES = "sidebar.foldedRepositories";
+
+function useFoldedRepositories(): [
+  ReadonlySet<RepositoryId>,
+  (repositoryId: RepositoryId, folded: boolean) => void,
+] {
+  const [stored, setStored] = usePreference(FOLDED_REPOSITORIES, "[]");
+  const folded = useMemo(() => {
+    try {
+      const value: unknown = JSON.parse(stored);
+      return new Set<RepositoryId>(
+        Array.isArray(value) ? value.filter((v): v is number => typeof v === "number") : [],
+      );
+    } catch {
+      return new Set<RepositoryId>();
+    }
+  }, [stored]);
+  const set = (repositoryId: RepositoryId, fold: boolean) => {
+    const next = new Set(folded);
+    if (fold) next.add(repositoryId);
+    else next.delete(repositoryId);
+    setStored(JSON.stringify([...next]));
+  };
+  return [folded, set];
+}
+
 /**
- * The sidebar's "Followed PRs": grouped under their repository, as stack trees. A stack (two PRs
+ * The sidebar's "Followed PRs": grouped under their repository (each group folds away from its
+ * name, with a chevron), as stack trees. A stack (two PRs
  * or more) folds to the PR whose layers icon was clicked: that PR alone, with the number of PRs
  * folded away; clicking the icon again unfolds it.
  */
@@ -269,6 +297,7 @@ export function FollowedPrsSection({
     return result;
   }, [followed]);
   const [folded, setFolded] = useFoldedStacks();
+  const [foldedRepositories, setFoldedRepository] = useFoldedRepositories();
   const cached = useCachedStacks(
     groups.map((g) => g.repositoryId),
     (followed ?? [])
@@ -308,6 +337,8 @@ export function FollowedPrsSection({
           }),
         );
         const [owner, name] = splitName(repository?.fullName ?? "Repository");
+        const repositoryFolded = foldedRepositories.has(repositoryId);
+        const Chevron = repositoryFolded ? ChevronRightIcon : ChevronDownIcon;
         return (
           // Hovering a PR lights its repository's group up a little too, so it's plain which
           // repository the PR belongs to.
@@ -315,23 +346,35 @@ export function FollowedPrsSection({
             key={repositoryId}
             className="group/repo -mx-1 rounded-lg px-1 pb-1 transition-colors duration-100 hover:bg-fg/[0.035]"
           >
-            <p
-              className="relative flex h-7 items-center gap-1.5 px-2 text-xs"
-              title={repository?.fullName}
+            <button
+              type="button"
+              aria-expanded={!repositoryFolded}
+              onClick={() => setFoldedRepository(repositoryId, !repositoryFolded)}
+              className={clsx(
+                "relative flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs",
+                focusRing,
+              )}
+              title={`${repository?.fullName ?? "Repository"}: ${repositoryFolded ? "show" : "hide"} its PRs`}
             >
-              <RepoIcon size={12} className="shrink-0 text-subtle" />
+              <Chevron size={12} className="shrink-0 text-subtle" />
               <span className="min-w-0 truncate">
                 {owner && <span className="text-subtle">{owner}/</span>}
                 <span className="font-semibold text-muted transition-colors duration-100 group-hover/repo:text-fg">
                   {name}
                 </span>
               </span>
+              {repositoryFolded && (
+                <span className="ml-auto shrink-0 pr-1 text-2xs tabular-nums text-subtle">
+                  {prs.length}
+                </span>
+              )}
               {/* Over the end of a long name, rather than shortening every name. */}
               <RepositoryNumber
                 number={repositoryNumber(repositories, repositoryId)}
                 className="absolute right-1 top-1/2 -translate-y-1/2"
               />
-            </p>
+            </button>
+            {!repositoryFolded && (
             <ul className="space-y-px">
               {rows.map(({ item, stacked, hidden, lines }) => (
                 <li key={item.number}>
@@ -374,6 +417,7 @@ export function FollowedPrsSection({
                 </li>
               ))}
             </ul>
+            )}
           </div>
         );
       })}
