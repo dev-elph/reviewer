@@ -335,9 +335,8 @@ function BotTag() {
   );
 }
 
-/** A card's frame and header tint: the description, an approval and a change request stand out. */
+/** A card's frame and header tint: an approval and a change request stand out. */
 function toneOf(item: ConversationItem): { ring: string; header: string } {
-  if (item.kind === "description") return { ring: "ring-accent/30", header: "bg-accent/[0.06]" };
   if (item.kind === "review" && item.state === "APPROVED") {
     return { ring: "ring-success/35", header: "bg-success/[0.07]" };
   }
