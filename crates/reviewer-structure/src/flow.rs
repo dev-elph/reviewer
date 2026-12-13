@@ -23,7 +23,7 @@
 //!    read right after the last thread it composes, or after the last adoption group it
 //!    composes when it uses one.
 //! 7. **Resources:** whole files without edges. 8. **File-level changes:** files whose only
-//!    change is module-level. 9. **Tests** without one clear subject. 10. **Noise.**
+//!    change is module-level, in dependency order. 9. **Tests** without one clear subject. 10. **Noise.**
 //!
 //! Module-level code is a file's **preamble** (shown before the file's first step), unless
 //! changed symbols in other files use it (a TS type, a constant): then it is a step of its own.
@@ -715,8 +715,27 @@ pub(crate) fn arrange(
         }
         section.steps = steps;
     }
-    let file_level: Vec<usize> =
-        sorted(&|i| role[i] == Role::Preamble && !placed_files.contains(drafts[i].path.as_str()));
+    // In dependency order (a file's module code importing another's), ties by path.
+    let file_level: Vec<usize> = {
+        let files = sorted(&|i| {
+            role[i] == Role::Preamble && !placed_files.contains(drafts[i].path.as_str())
+        });
+        let local: HashMap<usize, usize> = files.iter().enumerate().map(|(p, &i)| (i, p)).collect();
+        let deps: Vec<(usize, usize)> = files
+            .iter()
+            .flat_map(|&i| out_new[i].iter().map(move |(t, _)| (i, *t)))
+            .collect();
+        let adj = project(&deps, &local);
+        let adj: Vec<Vec<usize>> = (0..files.len())
+            .map(|p| adj.get(p).cloned().unwrap_or_default())
+            .collect();
+        let keys: Vec<_> = files.iter().map(|&i| key(i)).collect();
+        order_groups(&adj, &keys, deps_first)
+            .into_iter()
+            .flatten()
+            .map(|p| files[p])
+            .collect()
+    };
     push_into(
         &mut sections,
         SectionKind::FileLevel,

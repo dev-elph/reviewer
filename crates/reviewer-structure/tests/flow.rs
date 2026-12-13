@@ -462,3 +462,20 @@ fn an_adoption_groups_sites_come_in_dependency_order() {
     };
     assert!(at("app/b.py#module") < at("app/a.py#module"), "{ids:?}");
 }
+
+#[test]
+fn file_level_changes_come_in_dependency_order() {
+    // Two files change only at module level, adopting nothing; `app/a.py`'s reads `app/b.py`'s.
+    let s = Fixture::new()
+        .modified(
+            "app/a.py",
+            "from app.b import B\n\nA = B + 1\n",
+            "from app.b import B\n\nA = B + 2\n",
+        )
+        .modified("app/b.py", "B = 1\n", "B = 2\n")
+        .build();
+    assert_eq!(
+        section_node_ids(&s, "file-level: File-level changes"),
+        ["app/b.py#module", "app/a.py#module"]
+    );
+}
