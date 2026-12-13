@@ -260,7 +260,7 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
     >
       <header
         data-tauri-drag-region
-        className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
+        className="titlebar flex shrink-0 items-center gap-2 border-b border-separator px-4"
       >
         <GitCompareIcon size={14} className="shrink-0 text-warning" />
         <h2 className="min-w-0 truncate text-base font-semibold">

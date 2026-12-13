@@ -127,7 +127,7 @@ function DraftsPanel({
     >
       <header
         data-tauri-drag-region
-        className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
+        className="titlebar flex shrink-0 items-center gap-2 border-b border-separator px-4"
       >
         <h2 className="text-base font-semibold">Drafts</h2>
         {groups && <span className="text-sm tabular-nums text-muted">{count}</span>}

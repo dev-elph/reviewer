@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       .join("\n\n");
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-window p-8 text-fg">
-        <div data-tauri-drag-region className="fixed inset-x-0 top-0 h-11" />
+        <div data-tauri-drag-region className="titlebar fixed inset-x-0 top-0" />
         <h1 className="text-lg font-semibold">Something went wrong while drawing Reviewer</h1>
         <p className="max-w-xl text-center text-sm text-muted">
           Your reviews, drafts and data are safe on this Mac. Reload to try again; if it happens

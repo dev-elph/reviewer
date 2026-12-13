@@ -3,11 +3,12 @@
  * version of Reviewer when there is one, drafts, settings).
  * Repositories are managed on the Repositories page (⌘0; ⌘1–⌘9 open one, and holding ⌘ shows
  * their numbers on the groups of followed PRs). Its width is dragged at its right edge and
- * remembered on this Mac (double-click the edge for the default). It collapses (the toggle next to
- * the traffic lights, or ⌘⇧S) to a narrow rail of icons, to leave the review more room; that's
- * remembered too. Folded, the title bar runs across the window: the traffic lights and the toggle
- * sit in it, over the rail and the start of the view's header (which makes room for them through
- * `--titlebar-inset`, see `.titlebar-start`).
+ * remembered on this Mac (double-click the edge for the default). It collapses (its toggle, or ⌘⇧S)
+ * to a narrow rail of icons, to leave the review more room; that's remembered too.
+ * The title bar runs across the window above it: its share over the sidebar holds the traffic
+ * lights (and the toggle at its end), then the view's header carries on. Folded, the traffic
+ * lights reach over the start of the view's header, which makes room for them through
+ * `--titlebar-inset` (see `.titlebar-start`).
  */
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
@@ -87,31 +88,20 @@ export function Sidebar({
     // `setCollapsed` follows `narrow`.
   }, [collapsed, narrow, setCollapsedPreference]);
 
-  // The view's header leaves room for the toggle while the title bar runs across the window.
+  // Folded, the traffic lights reach over the start of the view's header: it leaves them room.
   useEffect(() => {
     document.documentElement.style.setProperty(
       "--titlebar-inset",
-      collapsed ? `${TOGGLE_END - RAIL_WIDTH}px` : "0px",
+      // Over the header's own 1rem of padding.
+      collapsed ? `${TRAFFIC_LIGHTS_END - RAIL_WIDTH - 16}px` : "0px",
     );
   }, [collapsed]);
-
-  const toggle = (
-    <div className="absolute top-0 z-30 flex h-11 items-center" style={{ left: TOGGLE_START }}>
-      <IconButton
-        label={collapsed ? "Show sidebar (⌘⇧S)" : "Hide sidebar (⌘⇧S)"}
-        onClick={() => setCollapsed(!collapsed)}
-      >
-        <SidebarIcon />
-      </IconButton>
-    </div>
-  );
 
   if (collapsed) {
     return (
       <aside className="relative z-20 flex h-full shrink-0 flex-col" style={{ width: RAIL_WIDTH }}>
-        {/* The title bar's start, in the colours of the view's header; drags the window. */}
-        <div data-tauri-drag-region className="h-11 shrink-0 border-b border-separator bg-window" />
-        {toggle}
+        {/* The title bar's start (the traffic lights), as the view's header; drags the window. */}
+        <div data-tauri-drag-region className="titlebar shrink-0 border-b border-separator bg-window" />
         <div className="flex min-h-0 flex-1 flex-col items-center border-r border-separator bg-sidebar">
           <div className="flex flex-col items-center gap-1 pt-2">
             <RailButton label="Home (⌘⇧H)" current={homeOpen} onClick={onOpenHome}>
@@ -124,6 +114,13 @@ export function Sidebar({
             >
               <RepoIcon size={16} />
             </RailButton>
+            <IconButton
+              label="Show sidebar (⌘⇧S)"
+              onClick={() => setCollapsed(false)}
+              className="h-8 w-8"
+            >
+              <SidebarIcon width={16} height={16} />
+            </IconButton>
           </div>
           <div data-tauri-drag-region className="w-full flex-1" />
           <div className="flex flex-col items-center gap-1 pb-3">
@@ -140,54 +137,59 @@ export function Sidebar({
   }
 
   return (
-    <aside
-      className="relative z-20 flex h-full shrink-0 flex-col border-r border-separator bg-sidebar"
-      style={{ width }}
-    >
-      {/* Room for the traffic lights and the toggle; drags the window. */}
-      <div data-tauri-drag-region className="h-11 shrink-0" />
-      {toggle}
-
-      <div className="px-2 pb-1">
-        <NavRow
-          label="Home"
-          shortcut="⌘⇧H"
-          icon={<HomeIcon size={14} />}
-          current={homeOpen}
-          onClick={onOpenHome}
-        />
-        <NavRow
-          label="Repositories"
-          shortcut="⌘0"
-          icon={<RepoIcon size={14} />}
-          current={repositoriesOpen}
-          onClick={onOpenRepositories}
-        />
+    <aside className="relative z-20 flex h-full shrink-0 flex-col" style={{ width }}>
+      {/* The title bar's share over the sidebar: the traffic lights, and the toggle at its end. It
+          carries on as the view's header; drags the window. */}
+      <div
+        data-tauri-drag-region
+        className="titlebar flex shrink-0 items-center justify-end border-b border-separator bg-window pr-2"
+      >
+        <IconButton label="Hide sidebar (⌘⇧S)" onClick={() => setCollapsed(true)}>
+          <SidebarIcon />
+        </IconButton>
       </div>
-
-      <nav className="flex-1 overflow-y-auto px-2 pb-3 pt-2" aria-label="Sidebar">
-        <SidebarSection title="Followed PRs">
-          <FollowedPrsSection
-            followed={followed}
-            repositories={repositories}
-            selected={settingsOpen || homeOpen || repositoriesOpen ? null : selectedPr}
-            onSelect={onSelectPr}
-            onFollow={onFollowPr}
+      <div className="flex min-h-0 flex-1 flex-col border-r border-separator bg-sidebar">
+        <div className="px-2 pb-1 pt-2">
+          <NavRow
+            label="Home"
+            shortcut="⌘⇧H"
+            icon={<HomeIcon size={14} />}
+            current={homeOpen}
+            onClick={onOpenHome}
           />
-        </SidebarSection>
-      </nav>
+          <NavRow
+            label="Repositories"
+            shortcut="⌘0"
+            icon={<RepoIcon size={14} />}
+            current={repositoriesOpen}
+            onClick={onOpenRepositories}
+          />
+        </div>
 
-      <div className="border-t border-separator p-2">
-        <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
-        <UpdateFooterButton />
-        <DraftsFooterButton followed={followed} />
-        <NavRow
-          label="Settings"
-          shortcut="⌘,"
-          icon={<GearIcon size={14} />}
-          current={settingsOpen}
-          onClick={onOpenSettings}
-        />
+        <nav className="flex-1 overflow-y-auto px-2 pb-3 pt-2" aria-label="Sidebar">
+          <SidebarSection title="Followed PRs">
+            <FollowedPrsSection
+              followed={followed}
+              repositories={repositories}
+              selected={settingsOpen || homeOpen || repositoriesOpen ? null : selectedPr}
+              onSelect={onSelectPr}
+              onFollow={onFollowPr}
+            />
+          </SidebarSection>
+        </nav>
+
+        <div className="border-t border-separator p-2">
+          <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
+          <UpdateFooterButton />
+          <DraftsFooterButton followed={followed} />
+          <NavRow
+            label="Settings"
+            shortcut="⌘,"
+            icon={<GearIcon size={14} />}
+            current={settingsOpen}
+            onClick={onOpenSettings}
+          />
+        </div>
       </div>
       <ResizeEdge
         width={width}
@@ -204,10 +206,8 @@ export function Sidebar({
 const SIDEBAR_COLLAPSED = "sidebar.collapsed";
 /** The folded rail: its icons and a margin either side. */
 const RAIL_WIDTH = 48;
-/** The sidebar toggle, right of the traffic lights, at the same place folded or not. */
-const TOGGLE_START = 76;
-/** Where the toggle ends, with a gap after it: the view's header starts its content there. */
-const TOGGLE_END = TOGGLE_START + 24 + 8;
+/** Where the view's header can start its content, clear of the traffic lights. */
+const TRAFFIC_LIGHTS_END = 84;
 /** Below this window width the sidebar folds to its rail on its own. */
 const NARROW_BELOW = 1100;
 const SIDEBAR_WIDTH = "sidebar.width";

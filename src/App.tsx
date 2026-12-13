@@ -690,7 +690,7 @@ export default function App() {
             repositoryView(selected, true)          ) : repositories ? (
             <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />
           ) : (
-            <div data-tauri-drag-region className="h-11" />
+            <div data-tauri-drag-region className="titlebar" />
           )}
         </div>
         {notice && <Toast notice={notice} onDismiss={() => setNotice(null)} />}
