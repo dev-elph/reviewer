@@ -14,8 +14,9 @@ import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
 import { UnpublishedDraftsMark } from "../triage/TriageButtons";
 import { focusRing } from "../ui";
 import { RepositoryNumber, repositoryNumber } from "../repositoryShortcuts";
+import { RepoIcon } from "@primer/octicons-react";
 import { FollowEye } from "./followStack";
-import { LayersIcon } from "./icons";
+import { LayersIcon, RefreshIcon } from "./icons";
 import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 import { absoluteTime, revisionName } from "./format";
 
@@ -91,7 +92,20 @@ interface TreeItem {
   row: PullRequestRow | null;
   /** Shown above roots: the branch the stack is based on. */
   base: string | null;
-  /** Per ancestor level, whether more siblings follow (for the connector lines). */
+  /**
+   * How far it's indented. A chain (each PR the only one on the one below) stays in one column,
+   * however tall the stack; only a PR with two or more on it indents what's on it further.
+   */
+  column: number;
+}
+
+/** A row of the sidebar's tree, with the connector lines it draws. */
+interface TreeRow {
+  item: TreeItem;
+  stacked: boolean;
+  /** PRs folded away into this one. */
+  hidden: number;
+  /** Per column left of the row, whether the line there runs on below it (see `Connectors`). */
   lines: boolean[];
 }
 
@@ -139,7 +153,9 @@ function buildTree(
   const walk = (
     number: number,
     depth: number,
-    lines: boolean[],
+    column: number,
+    /** Whether this PR is the only one on the PR below it. */
+    onlyChild: boolean,
     path: Set<number>,
   ) => {
     if (path.has(number)) return;
@@ -157,16 +173,38 @@ function buildTree(
             row?.baseRefName ??
             null)
           : null,
-      lines,
+      column,
     });
-    const kids = children.get(number) ?? [];
+    const kids = (children.get(number) ?? []).filter((kid) => !path.has(kid));
     const next = new Set(path).add(number);
-    kids.forEach((kid, index) =>
-      walk(kid, depth + 1, [...lines, index < kids.length - 1], next),
-    );
+    // A chain carries on in this column; a fork (or the root) indents what's on it.
+    const kidColumn = depth > 0 && onlyChild && kids.length === 1 ? column : column + 1;
+    kids.forEach((kid) => walk(kid, depth + 1, kidColumn, kids.length === 1, next));
   };
-  (children.get(null) ?? []).forEach((root) => walk(root, 0, [], new Set()));
+  (children.get(null) ?? []).forEach((root) => walk(root, 0, 0, true, new Set()));
   return items;
+}
+
+/**
+ * The connector lines of rows in order: in each column left of a row, whether the line there runs
+ * on below it, to a later row in that column before the tree steps back left of it.
+ */
+function withLines(rows: Omit<TreeRow, "lines">[]): TreeRow[] {
+  return rows.map((row, index) => {
+    const lines: boolean[] = [];
+    for (let column = 1; column <= row.item.column; column++) {
+      let more = false;
+      for (const later of rows.slice(index + 1)) {
+        if (later.item.column < column) break;
+        if (later.item.column === column) {
+          more = true;
+          break;
+        }
+      }
+      lines.push(more);
+    }
+    return { ...row, lines };
+  });
 }
 
 /** A repository's tree split into stacks: each root with everything above it. */
@@ -253,32 +291,49 @@ export function FollowedPrsSection({
         const repository = repositories?.find((r) => r.id === repositoryId);
         const keyOf = (number: number) => `${repositoryId}#${number}`;
         // A folded stack shows only the PR it was folded to (its first, should there be two).
-        const items = stacksOf(buildTree(prs, cached.get(repositoryId))).flatMap((stack) => {
-          const kept = stack.find((item) => item.pr && folded.has(keyOf(item.number)));
-          if (!kept || stack.length < 2) {
-            return stack.map((item) => ({ item, stacked: stack.length > 1, hidden: 0 }));
-          }
-          const root = stack[0];
-          return [
-            {
-              item: { ...kept, depth: 0, lines: [], base: root.base },
-              stacked: true,
-              hidden: stack.length - 1,
-            },
-          ];
-        });
+        const rows = withLines(
+          stacksOf(buildTree(prs, cached.get(repositoryId))).flatMap((stack) => {
+            const kept = stack.find((item) => item.pr && folded.has(keyOf(item.number)));
+            if (!kept || stack.length < 2) {
+              return stack.map((item) => ({ item, stacked: stack.length > 1, hidden: 0 }));
+            }
+            const root = stack[0];
+            return [
+              {
+                item: { ...kept, depth: 0, column: 0, base: root.base },
+                stacked: true,
+                hidden: stack.length - 1,
+              },
+            ];
+          }),
+        );
+        const [owner, name] = splitName(repository?.fullName ?? "Repository");
         return (
-          <div key={repositoryId}>
-            <p className="relative truncate px-2 text-xs text-subtle">
-              {repository?.fullName ?? "Repository"}
+          // Hovering a PR lights its repository's group up a little too, so it's plain which
+          // repository the PR belongs to.
+          <div
+            key={repositoryId}
+            className="group/repo -mx-1 rounded-lg px-1 pb-1 transition-colors duration-100 hover:bg-fg/[0.035]"
+          >
+            <p
+              className="relative flex h-7 items-center gap-1.5 px-2 text-xs"
+              title={repository?.fullName}
+            >
+              <RepoIcon size={12} className="shrink-0 text-subtle" />
+              <span className="min-w-0 truncate">
+                {owner && <span className="text-subtle">{owner}/</span>}
+                <span className="font-semibold text-muted transition-colors duration-100 group-hover/repo:text-fg">
+                  {name}
+                </span>
+              </span>
               {/* Over the end of a long name, rather than shortening every name. */}
               <RepositoryNumber
                 number={repositoryNumber(repositories, repositoryId)}
                 className="absolute right-1 top-1/2 -translate-y-1/2"
               />
             </p>
-            <ul className="mt-px space-y-px">
-              {items.map(({ item, stacked, hidden }) => (
+            <ul className="space-y-px">
+              {rows.map(({ item, stacked, hidden, lines }) => (
                 <li key={item.number}>
                   {/* The default branch says nothing; only an unusual base (a release branch, or
                       the branch of a PR that's gone) is worth a line. */}
@@ -288,7 +343,7 @@ export function FollowedPrsSection({
                     </p>
                   )}
                   <div className="flex">
-                    <Connectors lines={item.lines} />
+                    <Connectors lines={lines} />
                     {item.pr ? (
                       <FollowedRow
                         pr={item.pr}
@@ -326,7 +381,13 @@ export function FollowedPrsSection({
   );
 }
 
-/** Subtle tree lines: a rule per ancestor level with more siblings below, an elbow at the last. */
+/** "owner/name" as its two parts; a name without an owner keeps it all as the name. */
+function splitName(fullName: string): [string | null, string] {
+  const slash = fullName.indexOf("/");
+  return slash > 0 ? [fullName.slice(0, slash), fullName.slice(slash + 1)] : [null, fullName];
+}
+
+/** Subtle tree lines: a rule per column whose line runs on below the row, an elbow at the last. */
 function Connectors({ lines }: { lines: boolean[] }) {
   if (lines.length === 0) return null;
   return (
@@ -378,8 +439,8 @@ function FollowedRow({
       aria-current={current ? "true" : undefined}
       title={describe(pr)}
       className={clsx(
-        "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left",
-        current ? "bg-accent/15" : "hover:bg-fg/[0.05]",
+        "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors duration-75",
+        current ? "bg-accent/20" : "hover:bg-fg/[0.08]",
         focusRing,
       )}
     >
@@ -388,7 +449,7 @@ function FollowedRow({
         height={14}
         className={clsx("shrink-0", prIconTone(pr))}
       />
-      <span className="shrink-0 text-muted">#{pr.number}</span>
+      <span className="shrink-0 text-xs tabular-nums text-subtle">#{pr.number}</span>
       <span className={clsx("truncate", pr.state !== "open" && "text-muted")}>
         {pr.title}
       </span>
@@ -452,7 +513,7 @@ function MissingLink({
         height={14}
         className="shrink-0 text-subtle opacity-60"
       />
-      <span className="shrink-0 text-muted opacity-60">#{item.number}</span>
+      <span className="shrink-0 text-xs tabular-nums text-subtle opacity-60">#{item.number}</span>
       <span className="truncate text-muted opacity-60">
         {item.row?.title ?? ""}
       </span>
@@ -504,8 +565,11 @@ function PrMarks({ pr }: { pr: FollowedPr }) {
       )}
       <UnpublishedDraftsMark pr={pr} />
       {pr.hasNewRevision && !pr.refsDeletedAt && (
-        <span className="rounded bg-warning/15 px-1 font-mono text-2xs font-medium text-warning">
-          {revisionName(pr.latest, pr.pinnedRevision)}
+        <span
+          aria-label={`Revision ${revisionName(pr.latest, pr.pinnedRevision)} is available`}
+          className="inline-flex h-4 items-center rounded bg-warning/15 px-0.5 text-warning"
+        >
+          <RefreshIcon width={11} height={11} />
         </span>
       )}
       {pr.state !== "open" && (
