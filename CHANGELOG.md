@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Add to pending review** (⌘⇧↵ in the review dialog) sends your comments and queued replies to GitHub as your pending review, without submitting it: only you see them there, next to the ones a tool working as you adds. Your pending review shows in the PR's threads, its comments can be edited and deleted, and it moves to the revision you're on.
+- **Coding agents over MCP**: turn it on in Settings › MCP and Claude Code, Codex or another agent sees the PR you have open (the lines you focused, the pinned commits) and can leave drafts, replies and reactions in your review. Nothing it does reaches GitHub; you read and publish. One line connects it, ready to copy in Settings.
+
+### Changed
+- One title bar runs across the window: the traffic lights, the sidebar toggle, then the view's header. Home and Repositories are rows at the top of the sidebar, and the folded sidebar is a narrow rail of icons.
+- The sidebar groups followed PRs under their repository, each group folding away from its name. A tall stack stays in one column instead of stepping right with every PR, and hovering a PR lights up its repository too.
+- Discussions read more clearly: each card has a header with who and when, approvals and change requests are tinted, and collapsible sections (CodeRabbit's) open as panels. CodeRabbit's severity badges and icons are drawn by Reviewer, so they work offline.
+
 ## 0.1.5 — 2026-12-02
 
 ### Changed

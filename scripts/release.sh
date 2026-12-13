@@ -122,8 +122,9 @@ spctl --assess --type execute --verbose=2 "$UNPACKED/Reviewer.app"
 xcrun stapler validate "$UNPACKED/Reviewer.app"
 rm -rf "$UNPACKED"
 
-step "The page's download buttons say $VERSION"
+step "The page's download buttons say $VERSION, and its changelog has it"
 sed -i '' "s|<span data-version>[^<]*</span>|<span data-version>$VERSION</span>|g" docs/index.html
+node scripts/changelog-html.mjs CHANGELOG.md docs/index.html
 git diff --quiet docs/index.html || echo "docs/index.html changed: commit it with the release."
 
 step "Done"

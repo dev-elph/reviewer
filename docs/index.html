@@ -487,6 +487,34 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
 .scroll-cue svg { animation: cue 2.2s ease-in-out infinite; }
 @keyframes cue { 50% { transform: translateY(4px); } }
 
+/* ── Changelog: every release's notes, in a dialog (scripts/changelog-html.mjs writes them) ── */
+.cl { width: min(720px, calc(100vw - 32px)); max-height: min(78vh, 900px); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--card); color: var(--fg); box-shadow: 0 30px 80px -20px rgba(0,0,0,.7); overflow: hidden; }
+.cl[open] { display: flex; flex-direction: column; animation: cl-in .18s ease-out; }
+.cl:focus { outline: none; }
+.cl::backdrop { background: rgba(5, 6, 9, .62); backdrop-filter: blur(4px); }
+@keyframes cl-in { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+.cl-head { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.cl-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+.cl-head p { margin: 0; font-size: 13px; color: var(--subtle); }
+.cl-close { margin-left: auto; display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: rgba(255,255,255,.06); color: var(--muted); cursor: pointer; }
+.cl-close:hover { background: rgba(255,255,255,.12); color: var(--fg); }
+.cl-body { overflow-y: auto; padding: 6px 22px 22px; font-size: 14.5px; line-height: 1.6; }
+.cl-version { padding: 18px 0 4px; border-bottom: 1px solid var(--line); }
+.cl-version:last-child { border-bottom: 0; }
+.cl-version h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 18px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.cl-date { font-size: 13px; font-weight: 400; color: var(--subtle); }
+.cl-latest { align-self: center; padding: 1px 8px; border-radius: 999px; background: rgba(61,139,255,.16); color: var(--accent-2); font-size: 11.5px; font-weight: 600; }
+.cl-kind { display: inline-block; margin: 10px 0 4px; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; background: rgba(255,255,255,.06); color: var(--muted); }
+.cl-kind[data-kind="added"] { background: rgba(54,200,112,.13); color: #6ee29a; }
+.cl-kind[data-kind="changed"] { background: rgba(61,139,255,.14); color: var(--accent-2); }
+.cl-kind[data-kind="fixed"] { background: rgba(255,179,64,.13); color: #ffc875; }
+.cl-body p { margin: 6px 0 10px; color: var(--muted); }
+.cl-body ul { margin: 4px 0 12px; padding-left: 20px; color: var(--muted); }
+.cl-body li { margin: 6px 0; }
+.cl-body li::marker { color: var(--subtle); }
+.cl-body b { color: var(--fg); font-weight: 600; }
+.cl-body code { font-family: var(--mono); font-size: .88em; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.07); color: var(--fg); }
+
 /* ── Showcase: the app's window on a desktop, a carousel of short episodes ── */
 .showcase {
   --sc-w: min(1080px, calc(100vw - 96px), calc((100svh - 250px) * 1.561));
@@ -616,6 +644,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       <a href="#guided">Features</a>
       <a href="#faq">FAQ</a>
       <a href="#requirements">Requirements</a>
+      <a href="#changelog" data-changelog>Changelog</a>
       <a class="gh" href="https://github.com/fraszczakszymon/reviewer" aria-label="Reviewer on GitHub" title="GitHub"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a>
     </div>
   </nav>
@@ -983,6 +1012,56 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     </div>
   </div>
 </section>
+
+<dialog class="cl" id="changelog" aria-labelledby="cl-title">
+  <div class="cl-head">
+    <div>
+      <h2 id="cl-title">Changelog</h2>
+      <p>Every release, newest first. Reviewer updates itself from 0.1.3 on.</p>
+    </div>
+    <button class="cl-close" type="button" aria-label="Close" data-close>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="cl-body">
+<!-- changelog:start -->
+<section class="cl-version" id="v0.1.5">
+<h3>0.1.5 <span class="cl-latest">Latest</span> <span class="cl-date">2 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="changed">Changed</h4>
+<ul><li>A PR's Commits tab lists the newer commits your review doesn't have yet, marked &quot;Pushed, not in your review yet&quot;: those of a newer revision (once a sync has found one, the one &quot;Move&quot; takes you to) and those you've pushed from your local branch. They become the revision's own when you move the review. Before, a commit you pushed disappeared from the list until then, and a newer revision's commits didn't show at all. &quot;Not pushed&quot; marks the commits no remote has, and a line says when a force-push replaced commits.</li></ul>
+</section>
+<section class="cl-version" id="v0.1.4">
+<h3>0.1.4 <span class="cl-date">2 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="added">Added</h4>
+<ul><li>Click a commit in a PR's Commits tab to see only its changes, in the Tree view. ⌘F, <code>f</code> (full file), <code>h</code> (one hunk at a time) and ⌘O (the code as that commit left it) work there; ⌘← / ⌘→ (or <code>[</code> / <code>]</code>) step to the previous / next commit, and Esc goes back to the list where you left it.</li><li>The commits you've made on your local copy of the PR's branch and haven't pushed yet show at the end of the Commits list, marked &quot;Not pushed&quot;, and open like the others. If you've rewritten the branch locally (an amend, a rebase), the list says so.</li><li>The back swipe (two fingers to the right) moves the view with your fingers, as in Safari: the view it goes back to shows underneath. Let go past a third of the width, or with a flick, to go back; short of that the view springs back. One swipe goes back once, however hard.</li></ul>
+</section>
+<section class="cl-version" id="v0.1.3">
+<h3>0.1.3 <span class="cl-date">1 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="added">Added</h4>
+<ul><li>Reviewer updates itself. It checks GitHub for a newer release when it opens and every few hours. When there is one, the sidebar shows it, and a click opens its notes and &quot;Install and Restart&quot;. The update is checked against Reviewer's own signing key before it replaces the app, and the restart waits for a sync or publish that's running. Settings › About checks on demand, or stops the automatic checks. This version still needs installing by hand; the ones after it come this way.</li></ul>
+<h4 class="cl-kind" data-kind="fixed">Fixed</h4>
+<ul><li>On Home, ⌘R refreshes the PR list of every repository, as the Refresh button does. Before, only the first repository's list refreshed.</li></ul>
+</section>
+<section class="cl-version" id="v0.1.2">
+<h3>0.1.2 <span class="cl-date">1 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="added">Added</h4>
+<ul><li>Settings › About: Reviewer's version and MIT license, and every piece of open-source software inside the app (Rust crates, npm packages, SQLite and the Rust standard library) with its full license text, searchable. The list is generated from the dependency tree, and a release stops if it's out of date.</li></ul>
+</section>
+<section class="cl-version" id="v0.1.1">
+<h3>0.1.1 <span class="cl-date">1 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="fixed">Fixed</h4>
+<ul><li>Reviewer works with git 2.36 and later, including the git that comes with Xcode's Command Line Tools on macOS 14 and 15 (2.39). Before, every PR failed with <code>unknown option: --attr-source</code>, because the diff used an option that git only has from 2.42. Older gits now read <code>.gitattributes</code> from your clone's checkout instead of the PR's commit.</li></ul>
+<h4 class="cl-kind" data-kind="added">Added</h4>
+<ul><li>Settings › System shows the version of git Reviewer uses, and a git older than 2.36 gets a warning saying what to install instead of failing later.</li></ul>
+</section>
+<section class="cl-version" id="v0.1.0">
+<h3>0.1.0 <span class="cl-date">30 November 2026</span></h3>
+<p>The first release, signed with a Developer ID and notarized by Apple.</p>
+<ul><li><b>Guided view:</b> a reading order built from the code (new concepts, threads from each entry point, adoption, removals and tests) for Python, TypeScript, JavaScript, Go, Java, Kotlin, C# and PHP.</li><li><b>Viewed state per hunk</b> that survives rebases: a reworked hunk reopens and shows what changed since you viewed it; hold ⌥ for the diff against the base.</li><li><b>⌘O</b> finds any symbol, text or file in the repository and shows it without losing your place.</li><li><b>Offline drafts, replies and reactions</b> that wait in an outbox until you publish them as one review; <code>@</code> suggests people to mention, and links to other PRs open in Reviewer.</li><li><b>The keyboard for every step</b>: <code>j</code>/<code>k</code> between hunks, <code>v</code> to view and move on, ⌘F across the PR, ↑↓ and ↵ in the PR lists, ⌘↑/⌘↓ through a stack.</li><li><b>A fixed list of GitHub operations</b>, an audit log of every write, and a read-only mode; your GitHub login through the GitHub CLI or a fine-grained token kept in the Keychain.</li></ul>
+</section>
+<!-- changelog:end -->
+  </div>
+</dialog>
 
 <footer>
   <div class="wrap row2">
@@ -1923,6 +2002,27 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     }
   };
   document.body.append(data);
+})();
+
+// The changelog dialog: the nav's "Changelog", or the page opened at #changelog. Esc, the close
+// button or a click outside it closes it.
+(() => {
+  const dialog = document.getElementById("changelog");
+  if (!dialog || typeof dialog.showModal !== "function") return;
+  const open = () => {
+    if (!dialog.open) dialog.showModal();
+  };
+  document.querySelectorAll("[data-changelog]").forEach((link) =>
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      open();
+    }),
+  );
+  dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  if (location.hash === "#changelog") open();
 })();
 </script>
 </body>
