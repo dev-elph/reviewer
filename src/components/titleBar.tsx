@@ -18,17 +18,16 @@ export const TitleBarSlot = Slot.Provider;
 
 /**
  * Room for the traffic lights. They end about 67px in, and the title bar's items keep one gap,
- * 12px, between what you see of each: the lights, the sidebar toggle's icon, a back button's
- * chevron (`TITLE_BAR_BACK`), the title. Its 20px-wide buttons hold a 14px icon, which leaves
- * 4px of the toggle's box before its icon (75 + 4 = 67 + 12) and 8px after it, plus the
- * slot's 8px before a title.
+ * 18px, between what you see of each: the lights, the sidebar toggle's icon, a back button's
+ * chevron (`TITLE_BAR_BACK`), the title. The toggle's icon sits 6px into its 24px box
+ * (79 + 6 = 67 + 18) and ends 6px before the box's end; the slot's 12px make 18 before a title.
  */
-const TRAFFIC_LIGHTS = 75;
+const TRAFFIC_LIGHTS = 79;
 
-/** A back button first in a view's title bar header (`TitleBarContent`): 20px wide, its chevron
- * 12px after the toggle's icon (it overlaps the slot's padding) and 12px before the title (it
- * gives back 4px of the header's 8px gap). */
-export const TITLE_BAR_BACK = "-ml-[7px] -mr-1 !w-5";
+/** A back button first in a view's title bar header (`TitleBarContent`): its chevron, 9px into
+ * its box, 18px after the toggle's icon (the button takes 9px of the slot's padding back), and
+ * the header's 8px gap plus the chevron's 9.5px after it make 18 before the title. */
+export const TITLE_BAR_BACK = "-ml-[9px]";
 
 export function TitleBar({
   sidebarCollapsed,
@@ -49,7 +48,7 @@ export function TitleBar({
       <IconButton
         label={sidebarCollapsed ? "Show sidebar (⌘⇧S)" : "Hide sidebar (⌘⇧S)"}
         onClick={onToggleSidebar}
-        className="!w-5 shrink-0"
+        className="shrink-0"
       >
         <SidebarIcon />
       </IconButton>
@@ -72,7 +71,7 @@ export const TitleBarContent = forwardRef<
     <div
       ref={ref}
       data-tauri-drag-region
-      className={clsx("flex h-full min-w-0 flex-1 items-center gap-2 pl-2 pr-4", className)}
+      className={clsx("flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-4", className)}
     >
       {children}
     </div>,
