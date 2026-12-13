@@ -6,7 +6,7 @@ window.REVIEWER_SHOWCASE = {
    "title": "A reading order",
    "video": "01-reading-order.mp4",
    "poster": "01-reading-order.jpg",
-   "duration": 29.92,
+   "duration": 30.22,
    "cues": [
     {
      "start": 0.6,
@@ -45,7 +45,7 @@ window.REVIEWER_SHOWCASE = {
    "title": "Viewed, hunk by hunk",
    "video": "02-viewed-hunks.mp4",
    "poster": "02-viewed-hunks.jpg",
-   "duration": 24.64,
+   "duration": 23.39,
    "cues": [
     {
      "start": 0.6,
@@ -73,13 +73,13 @@ window.REVIEWER_SHOWCASE = {
      "text": "and a file folds away once all of it is read."
     },
     {
-     "start": 18.36,
-     "end": 20.46,
+     "start": 18.29,
+     "end": 20.39,
      "text": "{h} shows one hunk at a time."
     },
     {
-     "start": 20.46,
-     "end": 23.26,
+     "start": 20.39,
+     "end": 23.19,
      "text": "{j} and {k} step through them."
     }
    ]
@@ -89,7 +89,7 @@ window.REVIEWER_SHOWCASE = {
    "title": "The author pushed again",
    "video": "03-new-revision.mp4",
    "poster": "03-new-revision.jpg",
-   "duration": 25.83,
+   "duration": 25.8,
    "cues": [
     {
      "start": 0.6,
@@ -103,22 +103,22 @@ window.REVIEWER_SHOWCASE = {
     },
     {
      "start": 6.62,
-     "end": 11.63,
+     "end": 11.6,
      "text": "Reviewer fetches the new revision and checks it against what you've already viewed."
     },
     {
-     "start": 11.63,
-     "end": 16.23,
+     "start": 11.6,
+     "end": 16.2,
      "text": "Move to it, and only the hunks that really changed reopen."
     },
     {
-     "start": 16.23,
-     "end": 20.22,
+     "start": 16.2,
+     "end": 20.19,
      "text": "A reopened hunk shows just what changed since you viewed it."
     },
     {
-     "start": 21.05,
-     "end": 24.74,
+     "start": 21.02,
+     "end": 24.71,
      "text": "Hold {⌥} to see the whole change against the base."
     }
    ]
@@ -128,7 +128,7 @@ window.REVIEWER_SHOWCASE = {
    "title": "Look it up, keep your place",
    "video": "04-look-up.mp4",
    "poster": "04-look-up.jpg",
-   "duration": 28.4,
+   "duration": 26.63,
    "cues": [
     {
      "start": 0.6,
@@ -167,7 +167,7 @@ window.REVIEWER_SHOWCASE = {
    "title": "Write offline, publish once",
    "video": "05-offline-drafts.mp4",
    "poster": "05-offline-drafts.jpg",
-   "duration": 35.94,
+   "duration": 35.64,
    "cues": [
     {
      "start": 0.6,
@@ -190,23 +190,23 @@ window.REVIEWER_SHOWCASE = {
      "text": "So do reactions."
     },
     {
-     "start": 18.53,
-     "end": 20.13,
+     "start": 18.39,
+     "end": 19.99,
      "text": "{c} comments on a line."
     },
     {
-     "start": 20.13,
-     "end": 23.03,
+     "start": 19.99,
+     "end": 22.89,
      "text": "Type {@} to mention someone."
     },
     {
-     "start": 25.77,
-     "end": 29.93,
+     "start": 25.57,
+     "end": 29.73,
      "text": "Drafts holds everything you've written, online or not."
     },
     {
-     "start": 29.93,
-     "end": 34.04,
+     "start": 29.73,
+     "end": 33.84,
      "text": "When you're ready, it all goes out as one review."
     }
    ]
@@ -216,7 +216,7 @@ window.REVIEWER_SHOWCASE = {
    "title": "Stacks",
    "video": "06-stacks.mp4",
    "poster": "06-stacks.jpg",
-   "duration": 32.91,
+   "duration": 31.54,
    "cues": [
     {
      "start": 0.6,
@@ -234,13 +234,13 @@ window.REVIEWER_SHOWCASE = {
      "text": "A link to another pull request opens it here, in Reviewer."
     },
     {
-     "start": 14.68,
-     "end": 17.41,
+     "start": 14.78,
+     "end": 17.51,
      "text": "The stack shows where this one sits,"
     },
     {
-     "start": 18.08,
-     "end": 21.46,
+     "start": 18.18,
+     "end": 21.56,
      "text": "and {⌘}-click follows all of it at once."
     },
     {
