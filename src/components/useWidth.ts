@@ -28,3 +28,24 @@ export function useElementWidth(ref: RefObject<HTMLElement>): number | null {
   }, [ref]);
   return width;
 }
+
+/**
+ * The width of `element`, kept in state by a callback ref (`ref={setElement}`), so an element
+ * that comes and goes (a header sent into the title bar only while its view shows) is measured
+ * again each time it's there; null while it isn't.
+ */
+export function useWidthOf(element: HTMLElement | null): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!element) {
+      setWidth(null);
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(Math.round(entry.contentRect.width));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return width;
+}

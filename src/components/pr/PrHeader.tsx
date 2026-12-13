@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { core, errorMessage, type FollowedPr, type ReviewData } from "../../lib/core";
 import { BackIcon } from "../diff/icons";
-import { useElementWidth } from "../useWidth";
+import { useWidthOf } from "../useWidth";
 import { recheckAttachments } from "../conversation/attachments";
 import { branches, revisionName } from "../prs/format";
 import { PinIcon, RefreshIcon } from "../prs/icons";
@@ -87,11 +87,11 @@ export function PrHeader({
 }) {
   // In a narrow header the branches and the pinned revision give way to the title and buttons
   // (Overview shows them too).
-  const header = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(header);
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
+  const width = useWidthOf(header);
   const roomy = width === null || width >= ROOMY_FROM;
   return (
-    <TitleBarContent ref={header} active={active}>
+    <TitleBarContent ref={setHeader} active={active}>
       <IconButton label="Back (Esc)" onClick={onBack} className={TITLE_BAR_BACK}>
         <BackIcon />
       </IconButton>
