@@ -58,7 +58,7 @@ img.paste(grad, (box[0], box[1]), mask.crop(box))
 # What it is, and the facts.
 d.text((72, 384), "An offline-first macOS app for GitHub reviews.", font=font(SANS, 27, b"Regular"), fill=MUTED, anchor="ls")
 d.text((72, 430), "Viewed hunks stay viewed after a rebase.", font=font(SANS, 27, b"Regular"), fill=MUTED, anchor="ls")
-d.text((72, 558), "Free and open source  ·  macOS  ·  fraszczakszymon.github.io/reviewer", font=font(SANS, 20, b"Medium"), fill=SUBTLE, anchor="ls")
+d.text((72, 558), "Free and open source  ·  macOS  ·  reviewer.elph.dev", font=font(SANS, 20, b"Medium"), fill=SUBTLE, anchor="ls")
 
 # A hunk on the right: removed and added lines, as the app draws them.
 x0, y0, x1 = 752, 178, 1132
