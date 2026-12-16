@@ -23,6 +23,7 @@ import {
   useDraftsPanel,
 } from "./store";
 import { isCommandShift } from "../../lib/keys";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 interface PrKey {
   repositoryId: RepositoryId;
@@ -142,7 +143,7 @@ function DraftsPanel({
         </IconButton>
       </header>
       <p className="shrink-0 border-b border-separator px-4 py-2 text-xs text-muted">
-        Unpublished comments on your followed PRs. They stay on this Mac until you publish them.
+        Unpublished comments on your followed PRs. They stay on {THIS_COMPUTER} until you publish them.
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Queued replies, resolves and comments (ticket 18). */}
@@ -266,7 +267,7 @@ function GroupHeader({
       {group.state !== "open" && (
         <span
           className="shrink-0 rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning"
-          title={`This PR was ${group.state}, and these drafts aren't published: publish them, or they stay on this Mac only.`}
+          title={`This PR was ${group.state}, and these drafts aren't published: publish them, or they stay on ${THIS_COMPUTER} only.`}
         >
           {group.state === "merged" ? "Merged" : "Closed"} · unpublished
         </span>

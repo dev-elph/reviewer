@@ -20,6 +20,7 @@ import { useSymbolSearch } from "./symbols/SymbolSearch";
 import { useScrollAnchor } from "./scrollAnchor";
 import { Badge, Button, Kbd, focusRing } from "./ui";
 import { TitleBarContent } from "./titleBar";
+import { FILE_MANAGER } from "../lib/platformCopy";
 
 /** The repository's tabs. */
 const TABS = [
@@ -105,7 +106,7 @@ export function RepositoryView({
           </Button>
           <Button
             aria-haspopup="menu"
-            title="Open in Finder, your terminal or your editor"
+            title={`Open in ${FILE_MANAGER}, your terminal or your editor`}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               void showRepositoryMenu(
@@ -330,7 +331,7 @@ function RepositoryWorktrees({
                   type="button"
                   aria-haspopup="menu"
                   aria-label={`Open ${displayPath(folder.path)}`}
-                  title="Open in Finder, your terminal or your editor"
+                  title={`Open in ${FILE_MANAGER}, your terminal or your editor`}
                   className={clsx(
                     "inline-flex h-6 shrink-0 items-center gap-px rounded px-1 text-muted hover:bg-fg/10 hover:text-fg",
                     focusRing,

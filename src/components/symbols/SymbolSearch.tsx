@@ -75,6 +75,7 @@ import { Highlighter, languageOf, type Segment } from "../diff/highlight";
 import "../diff/diff.css";
 import { Kbd } from "../ui";
 import { isMod, isOtherMod } from "../../lib/keys";
+import { IS_MAC } from "../../lib/platform";
 
 /** Text search starts at this many characters (as the core's `MIN_TEXT_QUERY`). */
 const MIN_TEXT_QUERY = 3;
@@ -499,7 +500,11 @@ export function useSymbolSearch(
       >
         <header
           data-tauri-drag-region
-          className="titlebar flex shrink-0 items-center gap-3 border-b border-separator pl-[85px] pr-3"
+          className={clsx(
+            "titlebar flex shrink-0 items-center gap-3 border-b border-separator pr-3",
+            // The macOS traffic lights sit over this bar; Windows keeps its native title bar above.
+            IS_MAC ? "pl-[85px]" : "pl-3",
+          )}
         >
           <div className="flex h-7 w-[min(30rem,45vw)] items-center gap-2 rounded-md border border-separator bg-raised px-2">
             <SearchIcon size={14} className="shrink-0 text-muted" />

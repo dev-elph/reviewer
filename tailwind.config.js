@@ -28,9 +28,11 @@ export default {
           "BlinkMacSystemFont",
           "SF Pro Text",
           "Helvetica Neue",
+          "Segoe UI Variable Text",
+          "Segoe UI",
           "sans-serif",
         ],
-        mono: ["ui-monospace", "SF Mono", "SFMono-Regular", "Menlo", "monospace"],
+        mono: ["ui-monospace", "SF Mono", "SFMono-Regular", "Menlo", "Cascadia Mono", "Consolas", "monospace"],
       },
       // macOS type scale: 13px body, 11px small print.
       fontSize: {

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { core, errorMessage } from "../../lib/core";
 import { CurrentPr } from "../pr/currentPr";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 /**
  * Images and videos in the comments you write (story 194). Pasting or dropping one into a comment
@@ -208,7 +209,7 @@ export function AttachButton({ attach }: { attach: Attach }) {
       <button
         type="button"
         onClick={attach.pick}
-        title="Attach an image or video (or paste or drop one into the box). It stays on this Mac until you publish."
+        title={`Attach an image or video (or paste or drop one into the box). It stays on ${THIS_COMPUTER} until you publish.`}
         className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-muted hover:bg-fg/10 hover:text-fg"
       >
         <PaperclipIcon size={13} />

@@ -7,6 +7,7 @@ import { Markdown } from "../conversation/Markdown";
 import { AttachButton, useAttach } from "../conversation/attach";
 import { Button, Kbd } from "../ui";
 import { isMod } from "../../lib/keys";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 /**
  * The comment box: write (or edit) a draft's markdown, preview it, and save with `⌘↵` or cancel
@@ -161,7 +162,7 @@ export function Composer({
             onSelect={mentions.onSelect}
             onBlur={mentions.onBlur}
             rows={3}
-            placeholder="Leave a comment (markdown; paste or drop images and videos). It stays on this Mac until you publish."
+            placeholder={`Leave a comment (markdown; paste or drop images and videos). It stays on ${THIS_COMPUTER} until you publish.`}
             className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
         )}
