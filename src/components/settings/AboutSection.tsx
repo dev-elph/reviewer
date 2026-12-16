@@ -1,7 +1,7 @@
 /**
  * Settings › About (story 230): Reviewer's version (with "Check for Updates" and whether it checks
  * on its own, see `updates/store.ts`), copyright and license,
- * and the open-source software that ships in it, each with its license texts (and NOTICE files).
+ * and the open-source software that ships in it on this platform (`licenses.ts`), each with its license texts (and NOTICE files).
  * The list comes from `src/generated/third-party-licenses.json`, which
  * `scripts/third-party-licenses.mjs` writes from the real dependency tree (`npm run licenses`).
  * SettingsView loads this module lazily, so the texts stay out of the main bundle.
@@ -11,37 +11,13 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import generated from "../../generated/third-party-licenses.json";
 import { core } from "../../lib/core";
+import { IS_MAC } from "../../lib/platform";
 import { usePreference } from "../diff/preferences";
 import { FilterBox, useFilterShortcut } from "../FilterBox";
 import { ChevronDownIcon } from "../icons";
 import { Badge, Button, focusRing } from "../ui";
 import { CHECK_FOR_UPDATES, checkForUpdate, openUpdateDialog, useUpdate } from "../updates/store";
-
-/** A package (or other code) that ships in Reviewer, as the generator writes it. */
-interface LicensedPackage {
-  name: string;
-  version: string;
-  /** `other`: code that isn't a package of its own (SQLite, the Rust standard library). */
-  ecosystem: "crate" | "npm" | "other";
-  /** An SPDX license expression ("MIT OR Apache-2.0"), or "Public domain". */
-  license: string;
-  /** Its repository, or another page about it. */
-  url: string;
-  /** Its license, copyright and notice files, each pointing into `texts`. */
-  files: { name: string; text: string }[];
-  /** It has no license file: `files` holds the standard text of its license. */
-  standardText?: boolean;
-  /** Where the source code of this exact version is, for a license that asks (MPL-2.0). */
-  source?: string;
-  note?: string;
-}
-
-interface ThirdPartyLicenses {
-  reviewer: { license: string; copyright: string; text: string };
-  packages: LicensedPackage[];
-  /** Each distinct text once, by id. */
-  texts: Record<string, string>;
-}
+import { packagesFor, type LicensedPackage, type ThirdPartyLicenses } from "./licenses";
 
 const DATA = generated as ThirdPartyLicenses;
 
@@ -169,7 +145,7 @@ function AutomaticChecks() {
 }
 
 function OpenSourceSection() {
-  const { packages } = DATA;
+  const packages = useMemo(() => packagesFor(DATA.packages, IS_MAC ? "macos" : "windows"), []);
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const input = useRef<HTMLInputElement>(null);
