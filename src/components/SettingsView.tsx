@@ -23,6 +23,7 @@ import { McpSection } from "./settings/McpSection";
 import { StorageSection } from "./settings/StorageSection";
 import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
 import { usePreference } from "./diff/preferences";
+import { useThemeChoice, type ThemeChoice } from "../lib/theme";
 import { TitleBarContent } from "./titleBar";
 
 const SETTINGS_TAB = "settings.tab";
@@ -128,6 +129,7 @@ export function SettingsView({
 
           {tab === "general" && (
           <>
+          <AppearanceSection />
           <section aria-labelledby="open-in">
             <h2 id="open-in" className="text-lg font-semibold">
               Open in
@@ -183,6 +185,35 @@ export function SettingsView({
         </div>
       </div>
     </div>
+  );
+}
+
+const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+function AppearanceSection() {
+  const [theme, setTheme] = useThemeChoice();
+  return (
+    <section aria-labelledby="appearance">
+      <h2 id="appearance" className="text-lg font-semibold">
+        Appearance
+      </h2>
+      <div className="mt-2 flex items-center gap-3">
+        <label htmlFor="theme-choice" className="w-24 text-sm text-muted">
+          Theme
+        </label>
+        <Select
+          id="theme-choice"
+          value={theme}
+          options={THEME_OPTIONS}
+          onChange={setTheme}
+        />
+        <p className="text-sm text-subtle">System follows your operating system's setting.</p>
+      </div>
+    </section>
   );
 }
 

@@ -40,6 +40,11 @@ function read<T extends Preference>(key: string, fallback: T): T {
   }
 }
 
+/** A preference's current value, for code outside React (startup). */
+export function readPreference<T extends Preference>(key: string, fallback: T): T {
+  return read(key, fallback);
+}
+
 function write(key: string, value: Preference) {
   session.set(key, value);
   try {
