@@ -18,9 +18,11 @@ use serde::Serialize;
 
 use crate::apps::{locate, spawn_and_wait};
 
-/// How long an editor may take to hand a file over before Reviewer stops waiting (when it wasn't
-/// running, its `.exe` stays open as the editor; the file opens anyway).
-const CLI_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long an editor may take to hand a file over before Reviewer stops waiting. A running
+/// editor takes it over and its `.exe` exits in a moment; when it wasn't running, the `.exe` stays
+/// open as the editor (the file opens anyway), so "Opening…" stays up for the whole wait. Shorter
+/// than macOS's 10 s for that reason.
+const CLI_TIMEOUT: Duration = Duration::from_secs(3);
 
 struct Known {
     id: &'static str,

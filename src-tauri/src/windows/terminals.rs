@@ -36,8 +36,9 @@ enum Launch {
 struct Known {
     id: &'static str,
     name: &'static str,
-    /// A program looked up on the PATH before the usual places (PowerShell 7 comes as an MSI, from
-    /// the Store, winget or Scoop, each in a place of its own).
+    /// A program looked up on the PATH before the usual places (PowerShell 7 and Windows Terminal
+    /// come from the Store, an installer, winget, Scoop or a portable copy, each in a place of its
+    /// own).
     on_path: Option<&'static str>,
     /// Where it usually lives, as (environment variable, path under it).
     usual: &'static [(&'static str, &'static str)],
@@ -52,7 +53,7 @@ const KNOWN: &[Known] = &[
     Known {
         id: WINDOWS_TERMINAL,
         name: "Windows Terminal",
-        on_path: None,
+        on_path: Some("wt.exe"),
         usual: &[("LOCALAPPDATA", r"Microsoft\WindowsApps\wt.exe")],
         launch: Launch::WindowsTerminal,
     },
