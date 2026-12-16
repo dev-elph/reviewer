@@ -6,6 +6,7 @@ mod apps;
 mod commands;
 mod editors;
 mod github_token;
+mod identity;
 mod mcp;
 mod shell_path;
 mod state;
@@ -26,14 +27,21 @@ pub fn run_mcp_bridge() -> i32 {
 }
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    // Before Tauri opens the window, and with it WebKit's folder.
+    let moved = identity::move_folders(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         // Checks and installs updates from GitHub releases (see `updates`).
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
             github_token::set_service(&app.config().identifier);
-            // `~/Library/Application Support/io.fraszczakszymon.reviewer`.
-            let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
+            // `~/Library/Application Support/dev.elph.reviewer`.
+            let data_dir = moved.and_then(|()| {
+                app.path().app_data_dir().map_err(|error| {
+                    format!("Couldn't find the Application Support folder: {error}")
+                })
+            });
             app.manage(AppState::new(data_dir));
 
             // Capturing the shell PATH and opening the database takes a moment; start it now, off
@@ -154,6 +162,6 @@ pub fn run() {
             commands::check_for_update,
             commands::install_update,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Reviewer");
 }

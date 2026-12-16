@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Reviewer lives at [github.com/dev-elph/reviewer](https://github.com/dev-elph/reviewer) and [reviewer.elph.dev](https://reviewer.elph.dev) now, and its identifier on your Mac is `dev.elph.reviewer`. Your reviews, drafts and settings move along on the first start. If you use a GitHub token, macOS may ask once to let Reviewer read it from the Keychain, and if your clones are in Desktop, Documents or Downloads, to let it into that folder again.
+
 ## 0.1.6 — 2026-12-13
 
 ### Added

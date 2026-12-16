@@ -17,9 +17,7 @@ use reviewer_mcp::{Tool, ToolCall};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-/// The app's bundle identifier (tauri.conf.json): its data folder, where the socket lives, is
-/// named after it. The bridge runs without Tauri, so it can't read the config.
-pub const IDENTIFIER: &str = "io.fraszczakszymon.reviewer";
+use crate::identity::IDENTIFIER;
 
 /// Emitted when an agent changed drafts, the outbox or queued reactions; the UI reloads them.
 pub const MCP_EVENT: &str = "mcp-changed";

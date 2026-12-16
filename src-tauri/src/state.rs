@@ -9,6 +9,7 @@ use crate::github_token;
 use crate::shell_path;
 
 pub struct AppState {
+    /// Or why there's none, for the user.
     data_dir: Result<PathBuf, String>,
     core: OnceLock<Result<Arc<Core>, ErrorMessage>>,
 }
@@ -28,12 +29,10 @@ impl AppState {
     }
 
     fn open(&self) -> Result<Arc<Core>, ErrorMessage> {
-        let data_dir = self.data_dir.clone().map_err(|error| {
-            ErrorMessage::new(
-                "startup",
-                format!("Couldn't find the Application Support folder: {error}"),
-            )
-        })?;
+        let data_dir = self
+            .data_dir
+            .clone()
+            .map_err(|message| ErrorMessage::new("startup", message))?;
         let tools = ToolEnv::with_path(shell_path::enriched_path());
         let core = Core::open(CoreConfig::new(data_dir).tools(tools))
             .map(Arc::new)

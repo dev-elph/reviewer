@@ -1,6 +1,6 @@
 # Reviewer
 
-Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Tauri 2 + Rust core + React 18 / TypeScript / Vite / Tailwind. Bundle id `io.fraszczakszymon.reviewer`.
+Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Tauri 2 + Rust core + React 18 / TypeScript / Vite / Tailwind. Bundle id `dev.elph.reviewer` (`io.fraszczakszymon.reviewer` until 0.1.6; `src-tauri/src/identity.rs` moves what was kept under it).
 
 ## Source of truth
 

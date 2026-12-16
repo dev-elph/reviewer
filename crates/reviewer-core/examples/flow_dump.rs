@@ -3,7 +3,7 @@
 //! Run it on a *copy* of the app's database (never the live one):
 //!
 //! ```sh
-//! sqlite3 "$HOME/Library/Application Support/io.fraszczakszymon.reviewer/reviewer.sqlite3" \
+//! sqlite3 "$HOME/Library/Application Support/dev.elph.reviewer/reviewer.sqlite3" \
 //!   ".backup '/tmp/reviewer-copy/reviewer.sqlite3'"
 //! cargo run -q -p reviewer-core --example flow_dump -- /tmp/reviewer-copy <repository id> <PR>
 //! ```

@@ -3775,12 +3775,14 @@ dependencies = [
  "reviewer-core",
  "reviewer-github",
  "reviewer-mcp",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
+ "tempfile",
 ]
 
 [[package]]

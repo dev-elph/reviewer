@@ -13,7 +13,8 @@ use rusqlite::Connection;
 
 use crate::error::{CoreError, Result};
 
-const DATABASE_FILE: &str = "reviewer.sqlite3";
+/// The database, in the data directory.
+pub const DATABASE_FILE: &str = "reviewer.sqlite3";
 
 pub(crate) struct Store {
     conn: Mutex<Connection>,

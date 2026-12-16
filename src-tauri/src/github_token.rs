@@ -1,21 +1,23 @@
 //! The restricted GitHub token (ticket 31), kept only in the macOS Keychain (service: the app's
-//! bundle identifier, `io.fraszczakszymon.reviewer`; account `github-token`), and the choice
+//! bundle identifier, `dev.elph.reviewer`; account `github-token`), and the choice
 //! between it and the `gh` CLI login.
 //!
 //! The token never leaves Rust except as [`TokenStatus`] ("set" plus its last four characters),
 //! and it is never logged or stored in SQLite. This module is deliberately thin and untested: it
 //! needs the real Keychain. The mode and read-only flag live in the core.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Once, OnceLock};
 
 use keyring::Entry;
 use reviewer_core::{AccessMode, Core, ErrorMessage, GitHubAccess, SharedGitHub};
 use reviewer_github::{Client, PatTransport};
+use security_framework::item::{ItemClass, ItemSearchOptions, Reference, SearchResult};
+use security_framework::os::macos::passwords::find_generic_password;
 use serde::Serialize;
 
+use crate::identity::{IDENTIFIER, PREVIOUS_IDENTIFIER};
 use crate::shell_path;
 
-const DEFAULT_SERVICE: &str = "io.fraszczakszymon.reviewer";
 const ACCOUNT: &str = "github-token";
 
 /// The Keychain service: the bundle identifier, so a build with another identifier (a demo
@@ -28,7 +30,7 @@ pub fn set_service(identifier: &str) {
 }
 
 fn service() -> &'static str {
-    SERVICE.get().map_or(DEFAULT_SERVICE, String::as_str)
+    SERVICE.get().map_or(IDENTIFIER, String::as_str)
 }
 
 /// What the UI may know about the token.
@@ -61,10 +63,60 @@ fn keychain_error(error: keyring::Error) -> ErrorMessage {
 }
 
 fn read() -> Result<Option<String>, ErrorMessage> {
+    if let Some(token) = stored()? {
+        return Ok(Some(token));
+    }
+    move_previous();
+    stored()
+}
+
+fn stored() -> Result<Option<String>, ErrorMessage> {
     match entry()?.get_password() {
         Ok(token) => Ok(Some(token)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(keychain_error(error)),
+    }
+}
+
+/// Moves the token saved under the identifier Reviewer had until 0.1.6 to the current one. To
+/// macOS another app saved it, so it asks the user to allow reading it. When they don't, the token
+/// counts as not set, and Settings asks for a new one. Tried once per run; a second caller waits
+/// for the first one's answer.
+fn move_previous() {
+    static MOVE: Once = Once::new();
+    if service() != IDENTIFIER {
+        return;
+    }
+    MOVE.call_once(|| {
+        let Ok((token, previous)) = find_generic_password(None, PREVIOUS_IDENTIFIER, ACCOUNT)
+        else {
+            return;
+        };
+        let saved = entry()
+            .ok()
+            .is_some_and(|entry| entry.set_secret(&token).is_ok());
+        if saved {
+            previous.delete();
+        }
+    });
+}
+
+/// Deletes the previous identifier's token, if it's still there, so it can't come back after the
+/// user replaced or removed theirs. Only looks it up, without reading it, so macOS doesn't ask.
+fn forget_previous() {
+    if service() != IDENTIFIER {
+        return;
+    }
+    let found = ItemSearchOptions::new()
+        .class(ItemClass::generic_password())
+        .service(PREVIOUS_IDENTIFIER)
+        .account(ACCOUNT)
+        .load_refs(true)
+        .search();
+    for item in found.unwrap_or_default() {
+        if let SearchResult::Ref(Reference::KeychainItem(item)) = item {
+            item.delete();
+        }
     }
 }
 
@@ -105,10 +157,13 @@ pub fn save(token: &str) -> Result<(), ErrorMessage> {
             "Paste your GitHub token first.",
         ));
     }
-    entry()?.set_password(token).map_err(keychain_error)
+    entry()?.set_password(token).map_err(keychain_error)?;
+    forget_previous();
+    Ok(())
 }
 
 pub fn delete() -> Result<(), ErrorMessage> {
+    forget_previous();
     match entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(keychain_error(error)),
