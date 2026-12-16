@@ -2,7 +2,9 @@
 //!
 //! Read-only: nothing here writes to the clone (no `git remote set-head`, no fetch).
 
+#[cfg(unix)]
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
@@ -30,8 +32,7 @@ pub(crate) struct LocalRepository {
 }
 
 pub(crate) fn resolve(tools: &ToolEnv, folder: &Path) -> Result<LocalRepository> {
-    let folder = folder
-        .canonicalize()
+    let folder = dunce::canonicalize(folder)
         .ok()
         .filter(|path| path.is_dir())
         .ok_or_else(|| CoreError::FolderNotFound {
@@ -124,7 +125,7 @@ fn default_branch(git: &Git, remote: &str) -> String {
 }
 
 fn canonical(path: &Path, git: &Git) -> Result<PathBuf> {
-    path.canonicalize().map_err(|error| CoreError::Git {
+    dunce::canonicalize(path).map_err(|error| CoreError::Git {
         command: format!("resolving {} for {}", path.display(), git.dir.display()),
         stderr: error.to_string(),
     })
@@ -199,7 +200,15 @@ impl GitOutput {
 
     /// Output as a path, byte for byte.
     fn path(&self) -> PathBuf {
-        PathBuf::from(OsString::from_vec(self.trimmed().to_vec()))
+        #[cfg(unix)]
+        {
+            PathBuf::from(OsString::from_vec(self.trimmed().to_vec()))
+        }
+        // Git prints UTF-8 paths on Windows, where an OsString can't be built from raw bytes.
+        #[cfg(not(unix))]
+        {
+            PathBuf::from(String::from_utf8_lossy(self.trimmed()).into_owned())
+        }
     }
 }
 
@@ -227,7 +236,17 @@ pub(crate) fn worktrees(tools: &ToolEnv, common_git_dir: &str) -> Result<Vec<Wor
         "--porcelain",
         "-z",
     ])?;
-    Ok(parse_worktree_list(&out.0))
+    let worktrees = parse_worktree_list(&out.0);
+    // Git prints `C:/work/repo`; the rest of the registry keeps native separators.
+    #[cfg(windows)]
+    let worktrees = worktrees
+        .into_iter()
+        .map(|mut worktree| {
+            worktree.path = worktree.path.replace('/', "\\");
+            worktree
+        })
+        .collect();
+    Ok(worktrees)
 }
 
 /// Parses `git worktree list --porcelain -z`: NUL-terminated `key value` fields, one record per

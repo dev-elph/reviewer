@@ -34,9 +34,7 @@ pub enum CoreError {
     #[error("That repository isn't registered any more.")]
     RepositoryNotFound { id: RepositoryId },
 
-    #[error(
-        "Couldn't find `git` on your shell's PATH. Install it with `xcode-select --install` or Homebrew (`brew install git`), then restart Reviewer."
-    )]
+    #[error("{}", git_not_found_message())]
     GitNotFound,
 
     #[error("Couldn't run {program}: {source}")]
@@ -238,4 +236,18 @@ impl std::fmt::Display for ErrorMessage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.message)
     }
+}
+
+#[cfg(windows)]
+fn git_not_found_message() -> String {
+    format!(
+        "Couldn't find `git` on your PATH. Install it with {}, then restart Reviewer.",
+        crate::install_hints::INSTALL_GIT
+    )
+}
+
+// macOS wording, kept as it was before Windows support.
+#[cfg(not(windows))]
+fn git_not_found_message() -> String {
+    "Couldn't find `git` on your shell's PATH. Install it with `xcode-select --install` or Homebrew (`brew install git`), then restart Reviewer.".to_string()
 }

@@ -6,6 +6,7 @@
 use serde::Serialize;
 
 use crate::Core;
+use crate::install_hints::{INSTALL_GH, INSTALL_GIT, UPDATE_GIT};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,11 +37,14 @@ impl Core {
         Environment {
             git: self.tool_status(
                 "git",
-                "Install git with `xcode-select --install` or `brew install git`, then restart Reviewer.",
+                &format!("Install git with {}, then restart Reviewer.", INSTALL_GIT),
             ),
             gh: self.tool_status(
                 "gh",
-                "Reviewer talks to GitHub through the GitHub CLI. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer. Or use a personal access token instead (Settings › GitHub access).",
+                &format!(
+                    "Reviewer talks to GitHub through the GitHub CLI. Install it with {}, run `gh auth login`, then restart Reviewer. Or use a personal access token instead (Settings › GitHub access).",
+                    INSTALL_GH
+                ),
             ),
             search_path: self
                 .tools
@@ -63,8 +67,8 @@ impl Core {
         let outdated_hint = version.filter(|v| !v.is_supported()).map(|v| {
             let min = reviewer_git::MIN_GIT_VERSION;
             format!(
-                "git {}.{}.{} is too old: Reviewer needs {}.{} or later. Install a newer one with `brew install git`, then restart Reviewer.",
-                v.major, v.minor, v.patch, min.major, min.minor
+                "git {}.{}.{} is too old: Reviewer needs {}.{} or later. Install a newer one with {}, then restart Reviewer.",
+                v.major, v.minor, v.patch, min.major, min.minor, UPDATE_GIT
             )
         });
         ToolStatus {
