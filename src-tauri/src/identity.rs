@@ -97,6 +97,19 @@ fn move_data(previous: &Path, current: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// On every platform: the Windows MCP bridge relies on `IDENTIFIER` too.
+#[cfg(test)]
+mod identifier_tests {
+    use super::*;
+
+    #[test]
+    fn the_identifier_is_the_one_the_app_is_built_with() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["identifier"], IDENTIFIER);
+    }
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
@@ -154,13 +167,6 @@ mod tests {
 
     fn read(path: PathBuf) -> String {
         fs::read_to_string(path).unwrap()
-    }
-
-    #[test]
-    fn the_identifier_is_the_one_the_app_is_built_with() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert_eq!(config["identifier"], IDENTIFIER);
     }
 
     #[test]

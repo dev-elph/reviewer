@@ -39,9 +39,15 @@ pub fn run() {
             // `~/Library/Application Support/dev.elph.reviewer` on macOS (the same folder as
             // `app_data_dir`), `%LOCALAPPDATA%\dev.elph.reviewer` on Windows.
             let data_dir = moved.and_then(|()| {
-                app.path()
-                    .app_local_data_dir()
-                    .map_err(|error| format!("Couldn't find the data folder: {error}"))
+                app.path().app_local_data_dir().map_err(|error| {
+                    // Windows has no Application Support folder (no test reaches this branch).
+                    let folder = if cfg!(windows) {
+                        "data folder"
+                    } else {
+                        "Application Support folder"
+                    };
+                    format!("Couldn't find the {folder}: {error}")
+                })
             });
             app.manage(AppState::new(data_dir));
 

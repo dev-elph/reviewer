@@ -25,6 +25,7 @@ pub const MCP_EVENT: &str = "mcp-changed";
 /// `reviewer --mcp`: serves an agent on stdio until it closes stdin. Returns the exit code.
 pub fn run_bridge() -> i32 {
     let Some(data_dir) = reviewer_mcp::data_dir_for(IDENTIFIER) else {
+        // Windows has no HOME to blame (no test reaches this branch).
         let why = if cfg!(windows) {
             "Reviewer's data folder can't be found."
         } else {
@@ -147,6 +148,7 @@ fn executable() -> String {
     std::env::current_exe()
         .map(|path| path.display().to_string())
         .unwrap_or_else(|_| {
+            // Only when `current_exe` fails; the binary is `reviewer.exe` on Windows (no test reaches it).
             if cfg!(windows) {
                 "reviewer.exe".into()
             } else {
