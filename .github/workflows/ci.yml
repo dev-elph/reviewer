@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # Branches with a PR run through `pull_request`; a push run as well would queue a second macOS
+  # job for the same commit, which waits for a free macOS runner and gets cancelled.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
