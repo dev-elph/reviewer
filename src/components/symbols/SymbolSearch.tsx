@@ -74,7 +74,7 @@ import {
 import { Highlighter, languageOf, type Segment } from "../diff/highlight";
 import "../diff/diff.css";
 import { Kbd } from "../ui";
-import { isMod, isOtherMod } from "../../lib/keys";
+import { displayShortcut, isMod, isOtherMod } from "../../lib/keys";
 import { IS_MAC } from "../../lib/platform";
 
 /** Text search starts at this many characters (as the core's `MIN_TEXT_QUERY`). */
@@ -644,7 +644,7 @@ function KindSwitch({ kind, onSwitch }: { kind: Kind; onSwitch: (kind: Kind) => 
       )}
     >
       {label}
-      <span className="text-2xs text-subtle">{keys}</span>
+      <span className="text-2xs text-subtle">{displayShortcut(keys)}</span>
     </button>
   );
   return (

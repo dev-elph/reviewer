@@ -8,6 +8,7 @@ import clsx from "clsx";
 import { CommentIcon, PlusIcon } from "@primer/octicons-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorMessage, type Draft } from "../../lib/core";
+import { displayShortcut } from "../../lib/keys";
 import { Markdown } from "../conversation/Markdown";
 import { NeedsTriageBadge, PrCommentBadge } from "../triage/TriageButtons";
 import type { Row } from "../diff/model";
@@ -226,7 +227,7 @@ function HiddenDrafts({ drafts }: { drafts: Draft[] }) {
         {drafts.length === 1 ? "1 draft" : `${drafts.length} drafts`} on removed lines hidden
         here
       </span>
-      <span className="ml-auto text-subtle">hold ⌥ to show</span>
+      <span className="ml-auto text-subtle">hold {displayShortcut("⌥")} to show</span>
     </div>
   );
 }

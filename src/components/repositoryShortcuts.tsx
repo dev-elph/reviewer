@@ -5,6 +5,7 @@
  */
 import clsx from "clsx";
 import type { Repository, RepositoryId } from "../lib/core";
+import { displayShortcut } from "../lib/keys";
 
 /** The digit ⌘ opens a repository with (1–9), or null past the ninth. */
 export function repositoryNumber(
@@ -45,7 +46,7 @@ export function RepositoryNumber({
         className,
       )}
     >
-      ⌘{number}
+      {displayShortcut(`⌘${number}`)}
     </kbd>
   );
 }

@@ -11,6 +11,7 @@ import { RelativeTime } from "../RelativeTime";
 import { flashTooltip } from "../Tooltips";
 import { Badge, Button, RichText } from "../ui";
 import { CODEX_CONFIG, OS_USER } from "../../lib/platformCopy";
+import { shellQuote } from "./shellQuote";
 
 export function McpSection() {
   const [status, setStatus] = useState<McpStatus | null>(null);
@@ -98,11 +99,6 @@ function StatusLine({ status }: { status: McpStatus }) {
       )}
     </p>
   );
-}
-
-/** Quotes a path for a shell when it needs it. */
-function shellQuote(path: string): string {
-  return /^[\w/.@+-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 }
 
 function Snippets({ executable }: { executable: string }) {

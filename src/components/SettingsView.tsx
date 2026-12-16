@@ -15,6 +15,7 @@ import {
   type ToolStatus,
 } from "../lib/core";
 import { displayPath } from "../lib/format";
+import { IS_MAC } from "../lib/platform";
 import { GitHubAccessControls } from "./github/GitHubAccessSettings";
 import { ViewerSettings } from "./diff/ViewerSettings";
 import { AuditLogSection } from "./publish/AuditLog";
@@ -224,6 +225,8 @@ function CatalogTable({ catalog }: { catalog: Loadable<CatalogOperation[]> }) {
 }
 
 function EnvironmentList({ environment }: { environment: Environment }) {
+  // PATH's separator: `;` on Windows, where `:` follows every drive letter.
+  const folders = environment.searchPath.split(IS_MAC ? ":" : ";").filter(Boolean);
   return (
     <dl className="mt-3 divide-y divide-separator rounded-lg border border-separator">
       <ToolRow label="git" tool={environment.git} />
@@ -236,15 +239,12 @@ function EnvironmentList({ environment }: { environment: Environment }) {
       <Row label="Search PATH">
         <details>
           <summary className="text-muted">
-            {environment.searchPath.split(":").filter(Boolean).length} folders, from your shell
+            {folders.length} folders, {IS_MAC ? "from your shell" : "from Windows"}
           </summary>
           <ul className="selectable mt-1 font-mono text-xs text-muted">
-            {environment.searchPath
-              .split(":")
-              .filter(Boolean)
-              .map((dir, index) => (
-                <li key={`${index}-${dir}`}>{displayPath(dir)}</li>
-              ))}
+            {folders.map((dir, index) => (
+              <li key={`${index}-${dir}`}>{displayPath(dir)}</li>
+            ))}
           </ul>
         </details>
       </Row>

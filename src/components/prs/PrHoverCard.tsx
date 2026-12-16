@@ -16,6 +16,7 @@ import {
   type RepositoryId,
   type ReviewProgress,
 } from "../../lib/core";
+import { displayShortcutsInText } from "../../lib/keys";
 import { Avatar } from "../avatar/Avatar";
 import { ProgressRing } from "../diff/toolbarControls";
 import { AnchoredPopover } from "../popover";
@@ -194,7 +195,11 @@ export function PrHoverCard({
           Opened {relativeTime(pr.createdAt, now)}, updated {relativeTime(pr.updatedAt, now)}
         </Field>
       </dl>
-      {hint && <p className="mt-2.5 border-t border-separator pt-2 text-subtle">{hint}</p>}
+      {hint && (
+        <p className="mt-2.5 border-t border-separator pt-2 text-subtle">
+          {displayShortcutsInText(hint)}
+        </p>
+      )}
     </AnchoredPopover>
   );
 }

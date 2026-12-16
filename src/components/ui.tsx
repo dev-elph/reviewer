@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { displayShortcut } from "../lib/keys";
+import { displayShortcut, displayShortcutsInText } from "../lib/keys";
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-0";
@@ -45,7 +45,8 @@ export function IconButton({
   return (
     <button
       type="button"
-      aria-label={label}
+      // The tooltip converts the title's shortcut itself (and shows it as key caps).
+      aria-label={displayShortcutsInText(label)}
       title={label}
       className={clsx(
         "inline-flex h-6 w-6 items-center justify-center rounded-md text-muted",

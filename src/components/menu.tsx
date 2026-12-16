@@ -6,6 +6,7 @@
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { displayShortcut } from "../lib/keys";
 
 export interface MenuEntry {
   text: string;
@@ -179,7 +180,7 @@ function MenuPanel({ menu, onClose }: { menu: OpenMenu; onClose: () => void }) {
                   index === active && !entry.disabled ? "text-on-accent/80" : "text-subtle",
                 )}
               >
-                {entry.shortcut}
+                {displayShortcut(entry.shortcut)}
               </span>
             )}
           </button>
