@@ -9,10 +9,10 @@
 //! and says nothing about them beyond the app's version.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use reviewer_core::ErrorMessage;
+use reviewer_core::{Core, ErrorMessage};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
@@ -73,13 +73,6 @@ pub enum UpdateProgress {
 
 /// Asks the latest release whether there's a newer version. `None`: this is the newest.
 pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, ErrorMessage> {
-    // No signed Windows builds or update manifest yet (`cfg!`, not `#[cfg]`: the rest stays compiled).
-    if cfg!(windows) {
-        return Err(ErrorMessage::new(
-            "update_unsupported",
-            "Automatic updates aren't available on Windows yet. New versions are on github.com/dev-elph/reviewer/releases.",
-        ));
-    }
     let found = updater(app)?
         .check()
         .await
@@ -167,6 +160,19 @@ fn updater(app: &AppHandle) -> Result<Updater, ErrorMessage> {
         }
         Err(_) => builder,
     };
+    // On Windows the plugin runs the installer and then exits the process itself, so `install`
+    // never gets to its own restart (where macOS holds writes). This hook runs right before that
+    // exit: it waits for a running sync, publish or "Send now" to finish and then holds writes
+    // off for good, since the process is about to end. (Only called on Windows.)
+    let exiting = app.clone();
+    let builder = builder.on_before_exit(move || {
+        if let Ok(core) = exiting.state::<AppState>().core() {
+            // Leaked on purpose: the guard borrows the core and must outlive this call, and it's
+            // never released.
+            let core: &'static Arc<Core> = Box::leak(Box::new(core));
+            std::mem::forget(core.hold_writes());
+        }
+    });
     builder
         .build()
         .map_err(|error| failure("update_check", "Couldn't check for updates", error))
@@ -181,13 +187,23 @@ fn ensure_installed_app() -> Result<(), ErrorMessage> {
             format!("Couldn't find where Reviewer is installed: {error}"),
         )
     })?;
+    #[cfg(windows)]
+    if !is_nsis_install(&executable) {
+        return Err(ErrorMessage::new(
+            "update_not_installed",
+            "This copy of Reviewer isn't an installed app (it's a development build), so it can't update itself.",
+        ));
+    }
+    #[cfg(not(windows))]
     if !is_in_app_bundle(&executable) {
         return Err(ErrorMessage::new(
             "update_not_installed",
             "This copy of Reviewer isn't an installed app (it's a development build), so it can't update itself.",
         ));
     }
+    #[cfg(not(windows))]
     let path = executable.to_string_lossy();
+    #[cfg(not(windows))]
     if path.starts_with("/Volumes/") || path.contains("/AppTranslocation/") {
         return Err(ErrorMessage::new(
             "update_not_installed",
@@ -198,6 +214,7 @@ fn ensure_installed_app() -> Result<(), ErrorMessage> {
 }
 
 /// `…/Reviewer.app/Contents/MacOS/<executable>`.
+#[cfg(any(not(windows), test))]
 fn is_in_app_bundle(executable: &Path) -> bool {
     let mut folders = executable.ancestors().skip(1);
     let macos = folders.next().and_then(Path::file_name);
@@ -206,6 +223,15 @@ fn is_in_app_bundle(executable: &Path) -> bool {
     macos.is_some_and(|name| name == "MacOS")
         && contents.is_some_and(|name| name == "Contents")
         && bundle.is_some_and(|extension| extension == "app")
+}
+
+/// The NSIS installer puts `uninstall.exe` beside `reviewer.exe`; a development build in
+/// `target\…` has none.
+#[cfg(windows)]
+fn is_nsis_install(executable: &Path) -> bool {
+    executable
+        .parent()
+        .is_some_and(|folder| folder.join("uninstall.exe").is_file())
 }
 
 fn failure(code: &str, what: &str, error: tauri_plugin_updater::Error) -> ErrorMessage {
@@ -217,6 +243,10 @@ fn failure(code: &str, what: &str, error: tauri_plugin_updater::Error) -> ErrorM
         // GitHub answered, but not with a `latest.json` (the latest release has none).
         Error::ReleaseNotFound => {
             format!("{what}: the latest release on GitHub has no update information.")
+        }
+        // `latest.json` has no entry for this system (e.g. no Windows installer in the release).
+        Error::TargetNotFound(_) | Error::TargetsNotFound(_) => {
+            "The latest release has no update for this system yet.".to_owned()
         }
         Error::Minisign(_) | Error::SignedVersionMismatch { .. } | Error::MissingSignedVersion => {
             format!(
@@ -244,5 +274,16 @@ mod tests {
             "/Applications/Contents/MacOS/reviewer"
         )));
         assert!(!is_in_app_bundle(Path::new("reviewer")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_nsis_install_has_its_uninstaller_beside_the_exe() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("reviewer.exe");
+        std::fs::write(&exe, b"").unwrap();
+        assert!(!is_nsis_install(&exe));
+        std::fs::write(dir.path().join("uninstall.exe"), b"").unwrap();
+        assert!(is_nsis_install(&exe));
     }
 }
