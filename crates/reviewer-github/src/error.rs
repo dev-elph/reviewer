@@ -6,6 +6,11 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[cfg(windows)]
+const INSTALL_GH: &str = "`winget install --id GitHub.cli`";
+#[cfg(not(windows))]
+const INSTALL_GH: &str = "`brew install gh`";
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// One entry of a GraphQL `errors` array.
@@ -34,7 +39,7 @@ impl GraphQlError {
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Error {
-    #[error("the GitHub CLI (`gh`) was not found on PATH; install it with `brew install gh`")]
+    #[error("the GitHub CLI (`gh`) was not found on PATH; install it with {}", INSTALL_GH)]
     GhMissing,
 
     #[error("`gh` is not logged in to github.com ({message}); run `gh auth login`")]
