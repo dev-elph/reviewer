@@ -73,6 +73,13 @@ pub enum UpdateProgress {
 
 /// Asks the latest release whether there's a newer version. `None`: this is the newest.
 pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, ErrorMessage> {
+    // No signed Windows builds or update manifest yet (`cfg!`, not `#[cfg]`: the rest stays compiled).
+    if cfg!(windows) {
+        return Err(ErrorMessage::new(
+            "update_unsupported",
+            "Automatic updates aren't available on Windows yet. New versions are on github.com/dev-elph/reviewer/releases.",
+        ));
+    }
     let found = updater(app)?
         .check()
         .await

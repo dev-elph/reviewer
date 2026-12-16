@@ -9,11 +9,16 @@
 //! months after 0.1.7 brought it. From then on, a copy older than 0.1.7 that updates starts empty,
 //! with its data left under the old identifier.
 
+#[cfg(target_os = "macos")]
 use std::fs;
+#[cfg(target_os = "macos")]
 use std::io;
+#[cfg(target_os = "macos")]
 use std::os::unix::fs::symlink;
+#[cfg(target_os = "macos")]
 use std::path::Path;
 
+#[cfg(target_os = "macos")]
 use reviewer_core::DATABASE_FILE;
 
 /// The bundle identifier, as in tauri.conf.json. `reviewer --mcp` runs without Tauri, so it
@@ -21,6 +26,7 @@ use reviewer_core::DATABASE_FILE;
 pub const IDENTIFIER: &str = "dev.elph.reviewer";
 
 /// What it was until 0.1.6.
+#[cfg(target_os = "macos")]
 pub const PREVIOUS_IDENTIFIER: &str = "io.fraszczakszymon.reviewer";
 
 /// Moves the folders of the previous identifier, when there are any and `identifier` is the
@@ -33,13 +39,22 @@ pub fn move_folders(identifier: &str) -> Result<(), String> {
     if identifier != IDENTIFIER {
         return Ok(());
     }
-    match std::env::home_dir() {
-        Some(home) => move_in_library(&home.join("Library")),
-        // No data folder either: opening the core says so.
-        None => Ok(()),
+    // Only macOS ever shipped under the previous identifier: nothing to move elsewhere.
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        match std::env::home_dir() {
+            Some(home) => move_in_library(&home.join("Library")),
+            // No data folder either: opening the core says so.
+            None => Ok(()),
+        }
     }
 }
 
+#[cfg(target_os = "macos")]
 fn move_in_library(library: &Path) -> Result<(), String> {
     // First, because the window makes a new one even when the data can't be moved. Without it the
     // UI only falls back to its defaults, which isn't worth an error.
@@ -64,6 +79,7 @@ fn move_in_library(library: &Path) -> Result<(), String> {
 
 /// Renames `previous` to `current`, in one step, so the database and its write-ahead log stay
 /// together. Does nothing when there's no previous folder, or `current` already has a database.
+#[cfg(target_os = "macos")]
 fn move_data(previous: &Path, current: &Path) -> io::Result<()> {
     // The link left below isn't a folder to move.
     let is_folder = fs::symlink_metadata(previous).is_ok_and(|found| found.is_dir());
@@ -81,7 +97,7 @@ fn move_data(previous: &Path, current: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
     use std::path::PathBuf;

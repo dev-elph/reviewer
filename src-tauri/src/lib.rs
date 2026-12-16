@@ -36,11 +36,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             github_token::set_service(&app.config().identifier);
-            // `~/Library/Application Support/dev.elph.reviewer`.
+            // `~/Library/Application Support/dev.elph.reviewer` on macOS (the same folder as
+            // `app_data_dir`), `%LOCALAPPDATA%\dev.elph.reviewer` on Windows.
             let data_dir = moved.and_then(|()| {
-                app.path().app_data_dir().map_err(|error| {
-                    format!("Couldn't find the Application Support folder: {error}")
-                })
+                app.path()
+                    .app_local_data_dir()
+                    .map_err(|error| format!("Couldn't find the data folder: {error}"))
             });
             app.manage(AppState::new(data_dir));
 
