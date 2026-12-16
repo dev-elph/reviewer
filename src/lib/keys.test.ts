@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { displayShortcut, displayShortcutsInText, isCommand, isCommandAlt, isCommandShift, isMod } from "./keys";
+
+const key = (o: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }>) => ({
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  ...o,
+});
+
+describe("displayShortcut", () => {
+  it("writes chords as words on Windows", () => {
+    expect(displayShortcut("⌘⇧S", false)).toBe("Ctrl+Shift+S");
+    expect(displayShortcut("⌥⌘1", false)).toBe("Alt+1");
+    expect(displayShortcut("⌘-click", false)).toBe("Ctrl+click");
+    expect(displayShortcut("⌘↵", false)).toBe("Ctrl+Enter");
+    expect(displayShortcut("⌘⌫", false)).toBe("Ctrl+Backspace");
+    expect(displayShortcut("↵", false)).toBe("↵");
+    expect(displayShortcut("⌘⇧S", true)).toBe("⌘⇧S");
+  });
+
+  it("handles every key form the app uses", () => {
+    expect(displayShortcut("⌥⌘1–4", false)).toBe("Alt+1–4");
+    expect(displayShortcut("⌘1–9", false)).toBe("Ctrl+1–9");
+    expect(displayShortcut("⌘↑", false)).toBe("Ctrl+↑");
+    expect(displayShortcut("⌘←", false)).toBe("Ctrl+←");
+    expect(displayShortcut("⌘.", false)).toBe("Ctrl+.");
+    expect(displayShortcut("⌘,", false)).toBe("Ctrl+,");
+    expect(displayShortcut("⌘⇧↵", false)).toBe("Ctrl+Shift+Enter");
+    expect(displayShortcut("⇧↵", false)).toBe("Shift+Enter");
+    expect(displayShortcut("⌘", false)).toBe("Ctrl");
+    expect(displayShortcut("⌥", false)).toBe("Alt");
+    expect(displayShortcut("⇧", false)).toBe("Shift");
+    expect(displayShortcut("⌃⌘O", false)).toBe("Ctrl+O");
+    for (const plain of ["Esc", "Space", "Tab", "↑ / ↓", "← / →", "1–4", "click", "j", "@"]) {
+      expect(displayShortcut(plain, false)).toBe(plain);
+    }
+  });
+});
+
+describe("displayShortcutsInText", () => {
+  it("converts chords inside free text", () => {
+    expect(displayShortcutsInText("In ⌘O's viewer: find (↵ / ⌘G next)", false)).toBe(
+      "In Ctrl+O's viewer: find (↵ / Ctrl+G next)",
+    );
+    expect(displayShortcutsInText("Hide sidebar (⌘⇧S)", false)).toBe("Hide sidebar (Ctrl+Shift+S)");
+    expect(displayShortcutsInText("hold ⌘ to see their numbers", false)).toBe("hold Ctrl to see their numbers");
+    expect(displayShortcutsInText("Settings (⌘,)", false)).toBe("Settings (Ctrl+,)");
+    expect(displayShortcutsInText("⇧↵ / ⌘⇧G previous", false)).toBe("Shift+Enter / Ctrl+Shift+G previous");
+    expect(displayShortcutsInText("In ⌘O's viewer", true)).toBe("In ⌘O's viewer");
+  });
+});
+
+describe("modifier checks", () => {
+  it("uses Ctrl on Windows and ⌘ on macOS", () => {
+    expect(isCommand(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isCommand(key({ metaKey: true }), false)).toBe(false);
+    expect(isCommand(key({ metaKey: true }), true)).toBe(true);
+    expect(isCommand(key({ ctrlKey: true, shiftKey: true }), false)).toBe(false);
+    expect(isMod(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isCommandShift(key({ ctrlKey: true, shiftKey: true }), false)).toBe(true);
+    expect(isCommandShift(key({ ctrlKey: true }), false)).toBe(false);
+  });
+
+  it("uses Alt alone for the ⌥⌘ chord off macOS (Ctrl+Alt is AltGr)", () => {
+    expect(isCommandAlt(key({ altKey: true }), false)).toBe(true);
+    expect(isCommandAlt(key({ ctrlKey: true, altKey: true }), false)).toBe(false);
+    expect(isCommandAlt(key({ metaKey: true, altKey: true }), true)).toBe(true);
+    expect(isCommandAlt(key({ altKey: true }), true)).toBe(false);
+  });
+});
