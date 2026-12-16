@@ -7,6 +7,7 @@ import {
   isCommandAlt,
   isCommandShift,
   isMod,
+  isModHeld,
   isOtherMod,
 } from "./keys";
 
@@ -107,5 +108,20 @@ describe("displayKeys", () => {
   it("leaves entries without a modifier alone", () => {
     expect(displayKeys(["↑", "↓"], false)).toEqual(["↑", "↓"]);
     expect(displayKeys(["Esc"], false)).toEqual(["Esc"]);
+  });
+});
+
+describe("isModHeld", () => {
+  it("counts ⌘ on macOS even with ⌥", () => {
+    expect(isModHeld(key({ metaKey: true }), true)).toBe(true);
+    expect(isModHeld(key({ metaKey: true, altKey: true }), true)).toBe(true);
+    expect(isModHeld(key({}), true)).toBe(false);
+  });
+
+  it("counts Ctrl on Windows but not AltGr (Ctrl+Alt)", () => {
+    expect(isModHeld(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isModHeld(key({ ctrlKey: true, shiftKey: true }), false)).toBe(true);
+    expect(isModHeld(key({ ctrlKey: true, altKey: true }), false)).toBe(false);
+    expect(isModHeld(key({ altKey: true }), false)).toBe(false);
   });
 });

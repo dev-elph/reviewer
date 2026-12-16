@@ -8,6 +8,14 @@ export function isMod(e: KeyLike, mac: boolean = IS_MAC): boolean {
   return mac ? e.metaKey : e.ctrlKey;
 }
 
+/**
+ * The command key held, for trackers that style "⌘ is down" (not for shortcuts). On Windows AltGr
+ * is reported as Ctrl+Alt, so a diacritic typed there (ą, ł, ś) must not count as Ctrl held.
+ */
+export function isModHeld(e: KeyLike, mac: boolean = IS_MAC): boolean {
+  return isMod(e, mac) && (mac || !e.altKey);
+}
+
 /** The other platform's command modifier (Ctrl on macOS, ⌘ elsewhere): sites that must not fire with it held. */
 export function isOtherMod(e: KeyLike, mac: boolean = IS_MAC): boolean {
   return mac ? e.ctrlKey : e.metaKey;

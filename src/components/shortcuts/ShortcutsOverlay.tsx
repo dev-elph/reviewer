@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Kbd } from "../ui";
 import { SHORTCUTS, SHORTCUT_SECTIONS } from "../../lib/shortcuts";
+import { IS_MAC } from "../../lib/platform";
 import { displayKeys, displayShortcutsInText, isCommand } from "../../lib/keys";
 
 const TOGGLE_EVENT = "reviewer:toggle-shortcuts";
@@ -57,8 +58,9 @@ export function ShortcutsOverlay() {
         (!query ||
           s.description.toLowerCase().includes(query) ||
           s.keys.join("").toLowerCase().includes(query) ||
-          displayKeys(s.keys).join("+").toLowerCase().includes(query) ||
-          displayShortcutsInText(s.description).toLowerCase().includes(query) ||
+          (!IS_MAC &&
+            (displayKeys(s.keys).join("+").toLowerCase().includes(query) ||
+              displayShortcutsInText(s.description).toLowerCase().includes(query))) ||
           section.toLowerCase().includes(query)),
     ),
   })).filter((group) => group.items.length > 0);

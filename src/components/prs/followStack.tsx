@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import type { PrStackNode } from "../../lib/core";
 import { focusRing } from "../ui";
-import { isMod } from "../../lib/keys";
+import { isMod, isModHeld } from "../../lib/keys";
 
 /** Follows several PRs one after another; reports progress as `(done, total)`. */
 export type FollowMany = (
@@ -28,7 +28,7 @@ export function stackOf<T extends { root: PrStackNode }>(
 export function useCommandHeld(): boolean {
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    const update = (event: KeyboardEvent) => setHeld(isMod(event));
+    const update = (event: KeyboardEvent) => setHeld(isModHeld(event));
     const clear = () => setHeld(false);
     window.addEventListener("keydown", update);
     window.addEventListener("keyup", update);

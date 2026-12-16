@@ -1,4 +1,4 @@
-import { isMod } from "../lib/keys";
+import { isModHeld } from "../lib/keys";
 
 /**
  * Marks the page while the command key (⌘, Ctrl on Windows) is held (`<html data-command>`), so styles can show what a ⌘-click
@@ -15,9 +15,9 @@ export function installModifierTracking() {
     if (held) root.dataset.command = "";
     else delete root.dataset.command;
   };
-  window.addEventListener("keydown", (event) => set(isMod(event)));
-  window.addEventListener("keyup", (event) => set(isMod(event)));
+  window.addEventListener("keydown", (event) => set(isModHeld(event)));
+  window.addEventListener("keyup", (event) => set(isModHeld(event)));
   // ⌘ pressed or released while another app had the focus.
-  window.addEventListener("pointermove", (event) => set(isMod(event)), { passive: true });
+  window.addEventListener("pointermove", (event) => set(isModHeld(event)), { passive: true });
   window.addEventListener("blur", () => set(false));
 }
