@@ -5,7 +5,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installContextMenuGuard } from "./components/contextMenuGuard";
 import { installModifierTracking } from "./components/modifierKeys";
 import { installKeycast } from "./lib/keycast";
-import { installPlatformAttribute } from "./lib/platform";
+import { WindowControls } from "./components/windowControls";
+import { IS_MAC, installPlatformAttribute } from "./lib/platform";
 import { applyThemeChoice, storedThemeChoice } from "./lib/theme";
 import "./index.css";
 
@@ -23,5 +24,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
+    {/* Windows has no native title bar: the page draws the window controls. After the app, so
+        they stay above its headers (and their drag regions), and outside the boundary, so the
+        window can always be closed. */}
+    {!IS_MAC && <WindowControls />}
   </React.StrictMode>,
 );

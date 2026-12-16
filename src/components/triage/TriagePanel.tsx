@@ -256,6 +256,8 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
       ref={panelRef}
       tabIndex={-1}
       className="relative z-20 flex h-full w-[28rem] shrink-0 flex-col border-l border-separator bg-window outline-none"
+      // Which header reaches the window's top-right corner (Windows' window controls, `index.css`).
+      data-side-panel="beside"
       aria-label="Draft triage"
     >
       <header

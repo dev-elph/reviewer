@@ -502,8 +502,9 @@ export function useSymbolSearch(
           data-tauri-drag-region
           className={clsx(
             "titlebar flex shrink-0 items-center gap-3 border-b border-separator pr-3",
-            // The macOS traffic lights sit over this bar; Windows keeps its native title bar above.
-            IS_MAC ? "pl-[85px]" : "pl-3",
+            // The macOS traffic lights sit over this bar's left end; Windows' window controls over
+            // its right end, which keeps their width free (`.titlebar-corner` in `index.css`).
+            IS_MAC ? "pl-[85px]" : "titlebar-corner pl-3",
           )}
         >
           <div className="flex h-7 w-[min(30rem,45vw)] items-center gap-2 rounded-md border border-separator bg-raised px-2">
