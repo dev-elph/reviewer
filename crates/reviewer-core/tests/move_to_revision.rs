@@ -481,6 +481,111 @@ fn a_rework_that_only_changes_blank_lines_stays_viewed() {
     );
 }
 
+const SHAPES_FILE: &str = "\
+from core import (
+    SHAPES,
+    names,
+)
+
+CORNERS = [
+    'sharp',
+    'soft',
+]
+
+def is_round(shape): return shape != SQUARE
+
+def corners(shape):
+    return CORNERS
+";
+
+#[test]
+fn lines_the_base_took_over_are_not_removed_since_you_viewed_them() {
+    let s = Scenario::new();
+    s.fx.commit("main", "shapes", vec![write("shapes.py", SHAPES_FILE)]);
+    // The PR imports two names, drops the constant while rewriting the function right under it,
+    // and returns something else.
+    let in_pr = |returned: &str| {
+        SHAPES_FILE
+            .replace("    SHAPES,\n", "    SHAPES,\n    ROUND,\n    SIZES,\n")
+            .replace("CORNERS = [\n    'sharp',\n    'soft',\n]\n\n", "")
+            .replace("shape != SQUARE", "shape in ROUND")
+            .replace("return CORNERS", returned)
+    };
+    s.fx.create_branch("feature", "main");
+    s.fx.commit(
+        "feature",
+        "feature",
+        vec![write("shapes.py", in_pr("return SIZES"))],
+    );
+    let pr = s.fx.open_pr("feature", "main");
+    s.publish(pr);
+    let (core, id) = s.core_with_repository();
+    core.follow_pull_request(id, pr).unwrap();
+    let before = view(&core, id, pr);
+    assert_eq!(
+        review::texts(&before),
+        set(&[
+            &text("shapes.py", "+    ROUND,\n+    SIZES,\n"),
+            &text(
+                "shapes.py",
+                "-CORNERS = [\n-    'sharp',\n-    'soft',\n-]\n-\n\
+                 -def is_round(shape): return shape != SQUARE\n\
+                 +def is_round(shape): return shape in ROUND\n"
+            ),
+            &text("shapes.py", "-    return CORNERS\n+    return SIZES\n"),
+        ])
+    );
+    core.apply_blocks(id, pr, &review::all(&before)).unwrap();
+
+    // The base (the PR below, say) takes over one import and the new function. The PR is put on
+    // top of it: its file reads as it did, but for the last line.
+    s.fx.commit(
+        "main",
+        "take over",
+        vec![write(
+            "shapes.py",
+            SHAPES_FILE
+                .replace("    SHAPES,\n", "    SHAPES,\n    ROUND,\n")
+                .replace("shape != SQUARE", "shape in ROUND"),
+        )],
+    );
+    s.fx.create_branch("reworked", "main");
+    let head = s.fx.commit(
+        "reworked",
+        "feature",
+        vec![write("shapes.py", in_pr("return SIZES or None"))],
+    );
+    s.fx.force_push_pr(pr, &head);
+    s.github.push(&s.repo.pr(pr), &head);
+    sync_new_revision(&core, pr);
+    let report = move_to_latest(&s, &core, id, pr);
+
+    let import = text("shapes.py", "+    SIZES,\n");
+    let constant = text(
+        "shapes.py",
+        "-CORNERS = [\n-    'sharp',\n-    'soft',\n-]\n-\n",
+    );
+    let returned = text(
+        "shapes.py",
+        "-    return CORNERS\n+    return SIZES or None\n",
+    );
+    let after = view(&core, id, pr);
+    assert_eq!(review::texts(&after), set(&[&import, &constant, &returned]));
+    // What the base took over still stands right above the import and right below the constant:
+    // nothing there to re-read.
+    assert_eq!(counts(&report), (2, 1, 0, 3));
+    let state = core.review_state(id, pr).unwrap();
+    assert_eq!(applied(&after, &state), set(&[&import, &constant]));
+    assert_eq!(reopened(&after, &state), set(&[&returned]));
+    assert_eq!(
+        since(&state.reopened[0]),
+        [
+            (Removed, "    return SIZES", None),
+            (Added, "    return SIZES or None", Some(11)),
+        ]
+    );
+}
+
 #[test]
 fn a_rename_in_the_base_keeps_the_blocks_of_the_renamed_file_applied() {
     let s = Scenario::new();

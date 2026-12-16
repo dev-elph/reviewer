@@ -3,7 +3,7 @@
 mod common;
 
 use common::{assert_blocks_cover_hunks, diff, file, follow, ids, open, texts};
-use reviewer_git::{AppliedState, BlockKind, NoiseRules, SinceChange, since_viewed};
+use reviewer_git::{AppliedState, Around, BlockKind, NoiseRules, SinceChange, since_viewed};
 use reviewer_testkit::{Fixture, binary_content, numbered_lines, rename, write, write_executable};
 
 /// `n` numbered lines with some lines replaced.
@@ -332,7 +332,7 @@ fn a_reopened_block_shows_what_changed_since_it_was_viewed() {
     let previous = &file(&before, "app/models.py").blocks[0];
     let current = &file(&after, "app/models.py").blocks[0];
     assert_ne!(previous.id, current.id);
-    let since = since_viewed(&previous.normalized, &current.normalized);
+    let since = since_viewed(&previous.normalized, &current.normalized, Around::default());
     let shown: Vec<(SinceChange, &str)> =
         since.iter().map(|l| (l.change, l.text.as_str())).collect();
     assert_eq!(

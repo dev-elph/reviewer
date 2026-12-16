@@ -10,9 +10,10 @@
 //!   counts as applied here, with the text applied back then, so a block stays reopened until the
 //!   reviewer applies it again. A reopened block that reads as what had been applied counts as
 //!   carried: its text is exactly that (its file was renamed, or an identical block above it came
-//!   or went: only its identity changed), or only blank lines changed (a deleted function's blank
-//!   line that git put on its other side after a rebase; story 212). There is nothing to re-read
-//!   (see `super::counted`);
+//!   or went: only its identity changed), only blank lines changed (a deleted function's blank
+//!   line that git put on its other side after a rebase; story 212), or the base has the rest of
+//!   it now (the PR below took it over), so it stands beside the block. There is nothing to
+//!   re-read (see `super::counted`);
 //! - **new**: not applied, not reopened, and its identity is new;
 //! - the rest: unapplied blocks that the previous revision had too.
 //!
@@ -34,8 +35,8 @@ use std::collections::{HashMap, HashSet};
 use reviewer_git as git;
 use reviewer_git::BlockId;
 
-use super::AppliedSource;
 use super::store::Reopened;
+use super::{AppliedSource, HeadLines};
 
 /// What a move does to applied state, before it is stored.
 #[derive(Debug, Default)]
@@ -50,10 +51,16 @@ pub(crate) struct Recheck {
 }
 
 impl Recheck {
-    /// Records `block` as reopened against `read`: carried if it reads as what was applied (the
-    /// same text, or only blank lines changed: `reviewer_git::nothing_to_reread`).
-    fn reopen(&mut self, block: &git::ChangeBlock, read: Reopened) {
-        if git::nothing_to_reread(&read.previous, &block.normalized) {
+    /// Records `block` of `file` as reopened against `read`: carried if it reads as what was
+    /// applied (`reviewer_git::nothing_to_reread`).
+    fn reopen(
+        &mut self,
+        file: &git::FileDiff,
+        block: &git::ChangeBlock,
+        read: Reopened,
+        lines: &HeadLines,
+    ) {
+        if lines.nothing_to_reread(file, block, &read.previous) {
             self.carried += 1;
         } else {
             self.reopened += 1;
@@ -64,13 +71,15 @@ impl Recheck {
 
 /// Re-checks applied state from `previous` (the pinned revision's diff) to `next`. `heads` is the
 /// diff from the previous head to the next one (`None` when the heads are the same commit);
-/// `applied` and `reopened` are the PR's records as they count now.
+/// `applied` and `reopened` are the PR's records as they count now; `lines` reads the files of
+/// `next`.
 pub(crate) fn recheck(
     previous: &git::Diff,
     next: &git::Diff,
     heads: Option<&git::Diff>,
     applied: &HashMap<BlockId, AppliedSource>,
     reopened: &HashMap<BlockId, Reopened>,
+    lines: &HeadLines,
 ) -> Recheck {
     let previous_ids: HashSet<&BlockId> = previous.blocks().map(|block| &block.id).collect();
     let next_ids: HashSet<&BlockId> = next.blocks().map(|block| &block.id).collect();
@@ -108,7 +117,7 @@ pub(crate) fn recheck(
             }
             if let Some(stored) = reopened.get(&block.id) {
                 // Reopened before and still not applied.
-                out.reopen(block, stored.clone());
+                out.reopen(file, block, stored.clone(), lines);
                 continue;
             }
             if previous_ids.contains(&block.id) {
@@ -124,11 +133,13 @@ pub(crate) fn recheck(
                 .collect();
             match overlapping.first() {
                 Some(first) => out.reopen(
+                    file,
                     block,
                     Reopened {
                         previous: merged(&overlapping),
                         source: first.source.clone(),
                     },
+                    lines,
                 ),
                 None => out.new += 1,
             }

@@ -19,14 +19,18 @@
 //!   ([`Core::move_to_revision`]) re-checks applied state (see `recheck`). A block whose identity
 //!   is new but which reworks a block applied in the previous pinned revision **reopens**: it is
 //!   listed in [`ReviewState::reopened`] with the text applied back then and what changed since
-//!   (as code: the region as viewed against the region now), until it is applied again.
+//!   (as code: the region as viewed against the region now), until it is applied again. What it
+//!   had added that the base has now isn't a change: it is still in the file, beside the block
+//!   (`head_lines`).
 //! - **Derived upwards.** Display hunks and files are applied when all their blocks are, and
 //!   partially applied when some are. A file shown as a single item (binary change, pure rename,
 //!   noise file, other content-less change) has exactly one block and counts as one hunk.
 
+mod head_lines;
 mod recheck;
 mod store;
 
+pub(crate) use head_lines::HeadLines;
 pub(crate) use recheck::recheck;
 pub(crate) use store::{add_overrides, replace_reopened};
 
@@ -226,6 +230,12 @@ impl Core {
         self.followed_pull_request(repository_id, number)?;
         let diff = self.revision_diff(repository_id, revision)?;
         let (applied, reopened) = self.review_records(repository_id, number, &[&diff])?;
+        // Reopened blocks are read with the lines beside them; most reviews have none.
+        let lines = if diff.blocks().any(|block| reopened.contains_key(&block.id)) {
+            HeadLines::of(self.open_git_repo(repository_id)?)
+        } else {
+            HeadLines::default()
+        };
         Ok(review_state(
             repository_id,
             number,
@@ -233,6 +243,7 @@ impl Core {
             &diff,
             &applied,
             &reopened,
+            &lines,
         ))
     }
 
@@ -346,8 +357,9 @@ fn review_state(
     diff: &git::Diff,
     applied: &HashMap<BlockId, AppliedSource>,
     reopened: &HashMap<BlockId, store::Reopened>,
+    lines: &HeadLines,
 ) -> ReviewState {
-    let applied = counted(diff, applied, reopened);
+    let applied = counted(diff, applied, reopened, lines);
     let is_applied = |id: &BlockId| applied.contains_key(id);
     let files: Vec<FileProgress> = diff
         .files
@@ -381,12 +393,13 @@ fn review_state(
             })
             .collect(),
         reopened: diff
-            .blocks()
-            .filter(|block| !is_applied(&block.id))
-            .filter_map(|block| {
-                reopened
-                    .get(&block.id)
-                    .map(|stored| reopened_block(block, stored))
+            .files
+            .iter()
+            .flat_map(|file| file.blocks.iter().map(move |block| (file, block)))
+            .filter(|(_, block)| !is_applied(&block.id))
+            .filter_map(|(file, block)| {
+                let stored = reopened.get(&block.id)?;
+                Some(reopened_block(block, stored, &lines.get(file)))
             })
             .collect(),
         progress,
@@ -395,32 +408,42 @@ fn review_state(
 
 /// What counts as applied in `diff`: the applied records, plus the reopened blocks that read as
 /// what was applied, with where that was: their text is exactly that (their file was renamed, or
-/// an identical block above them came or went: only their identity changed), or only blank lines
-/// changed (story 212). There is nothing to re-read.
+/// an identical block above them came or went: only their identity changed), only blank lines
+/// changed (story 212), or the base has the rest of it now, beside them. There is nothing to
+/// re-read.
 fn counted(
     diff: &git::Diff,
     applied: &HashMap<BlockId, AppliedSource>,
     reopened: &HashMap<BlockId, store::Reopened>,
+    lines: &HeadLines,
 ) -> HashMap<BlockId, AppliedSource> {
     let mut counted = applied.clone();
-    for block in diff.blocks() {
-        if let Some(stored) = reopened.get(&block.id)
-            && git::nothing_to_reread(&stored.previous, &block.normalized)
-        {
-            counted
-                .entry(block.id.clone())
-                .or_insert_with(|| stored.source.clone());
+    for file in &diff.files {
+        for block in &file.blocks {
+            if let Some(stored) = reopened.get(&block.id)
+                && lines.nothing_to_reread(file, block, &stored.previous)
+            {
+                counted
+                    .entry(block.id.clone())
+                    .or_insert_with(|| stored.source.clone());
+            }
         }
     }
     counted
 }
 
-fn reopened_block(block: &git::ChangeBlock, stored: &store::Reopened) -> ReopenedBlock {
+/// `lines`: the block's file at the head.
+fn reopened_block(
+    block: &git::ChangeBlock,
+    stored: &store::Reopened,
+    lines: &[String],
+) -> ReopenedBlock {
+    let around = git::Around::of(block, lines);
     ReopenedBlock {
         id: block.id.clone(),
         previous: stored.previous.clone(),
         current: block.normalized.clone(),
-        since: git::since_viewed(&stored.previous, &block.normalized)
+        since: git::since_viewed(&stored.previous, &block.normalized, around)
             .into_iter()
             .map(|line| SinceLine {
                 change: match line.change {
