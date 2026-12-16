@@ -861,6 +861,14 @@ fn inherit_path(cmd: &mut Command) {
     if let Some(tmp) = std::env::var_os("TMPDIR") {
         cmd.env("TMPDIR", tmp);
     }
+    // Windows: git needs a temp folder (TEMP/TMP) and the system folder (SystemRoot); without
+    // them a cleared environment fails with "unable to create temp-file" on a fresh runner.
+    #[cfg(windows)]
+    for key in ["TEMP", "TMP", "SystemRoot"] {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
 }
 
 fn run(cmd: Command, stdin: Option<&[u8]>) -> Result<String, String> {
