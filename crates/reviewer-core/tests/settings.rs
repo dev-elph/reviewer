@@ -59,7 +59,11 @@ fn the_environment_reports_tools_and_where_data_is_stored() {
         .git
         .path
         .expect("git is installed on test machines");
-    assert_eq!(std::path::Path::new(&git).file_stem(), Some("git".as_ref()), "{git}");
+    assert_eq!(
+        std::path::Path::new(&git).file_stem(),
+        Some("git".as_ref()),
+        "{git}"
+    );
     assert_eq!(environment.git.missing_hint, None);
     assert!(
         environment

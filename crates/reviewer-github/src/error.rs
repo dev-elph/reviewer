@@ -39,7 +39,10 @@ impl GraphQlError {
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Error {
-    #[error("the GitHub CLI (`gh`) was not found on PATH; install it with {}", INSTALL_GH)]
+    #[error(
+        "the GitHub CLI (`gh`) was not found on PATH; install it with {}",
+        INSTALL_GH
+    )]
     GhMissing,
 
     #[error("`gh` is not logged in to github.com ({message}); run `gh auth login`")]
