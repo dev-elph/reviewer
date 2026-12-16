@@ -1,5 +1,6 @@
 //! The Tauri shell. Deliberately thin: it captures the user's shell PATH, opens the core service
-//! with the app's Application Support directory, and exposes core methods as Tauri commands.
+//! with the app's local data folder (Application Support on macOS, `%LOCALAPPDATA%` on Windows),
+//! and exposes core methods as Tauri commands.
 //! No business logic lives here (see `reviewer-core`).
 
 // The desktop integration (finding and launching apps, the PATH) is per platform: Windows builds

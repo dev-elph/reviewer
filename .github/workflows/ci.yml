@@ -20,8 +20,11 @@ jobs:
         os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned to the Rust the code was checked with: a newer stable can bring new clippy lints,
+      # which -D warnings turns into failures. Move it on purpose.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.94.0
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
@@ -41,7 +44,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:

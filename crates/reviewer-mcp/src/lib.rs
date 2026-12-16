@@ -32,9 +32,10 @@ pub fn socket_path(data_dir: &Path) -> PathBuf {
     data_dir.join(SOCKET_NAME)
 }
 
-/// The data folder the OS gives an app with bundle identifier `identifier`, as Tauri resolves it:
-/// `~/Library/Application Support/<identifier>` on macOS, `%LOCALAPPDATA%\<identifier>` on
-/// Windows (`app_local_data_dir`).
+/// The data folder the OS gives an app with bundle identifier `identifier`:
+/// `~/Library/Application Support/<identifier>` on macOS; on Windows `<identifier>` under the
+/// folder the `LOCALAPPDATA` variable names, which normally is the one Tauri's
+/// `app_local_data_dir` finds with its known-folder lookup.
 pub fn data_dir_for(identifier: &str) -> Option<PathBuf> {
     // Windows keeps per-user app data in %LOCALAPPDATA%, not under a Library folder.
     #[cfg(windows)]
