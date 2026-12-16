@@ -36,6 +36,7 @@ import { useScrollAnchor } from "./scrollAnchor";
 import { FilterBox, useFilterShortcut } from "./FilterBox";
 import { Button, Kbd, focusRing } from "./ui";
 import { TitleBarContent } from "./titleBar";
+import { isCommand } from "../lib/keys";
 
 export function HomeView({
   repositories,
@@ -95,7 +96,7 @@ export function HomeView({
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = isCommand(event);
       if (command && event.key.toLowerCase() === "r") {
         event.preventDefault();
         setRefreshKey((key) => key + 1);

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { displayShortcut, displayShortcutsInText, isCommand, isCommandAlt, isCommandShift, isMod } from "./keys";
+import {
+  displayKeys,
+  displayShortcut,
+  displayShortcutsInText,
+  isCommand,
+  isCommandAlt,
+  isCommandShift,
+  isMod,
+  isOtherMod,
+} from "./keys";
 
 const key = (o: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }>) => ({
   metaKey: false,
@@ -68,5 +77,35 @@ describe("modifier checks", () => {
     expect(isCommandAlt(key({ ctrlKey: true, altKey: true }), false)).toBe(false);
     expect(isCommandAlt(key({ metaKey: true, altKey: true }), true)).toBe(true);
     expect(isCommandAlt(key({ altKey: true }), true)).toBe(false);
+  });
+});
+
+describe("isOtherMod", () => {
+  it("is the modifier the other platform uses as its command key", () => {
+    expect(isOtherMod(key({ ctrlKey: true }), true)).toBe(true);
+    expect(isOtherMod(key({ metaKey: true }), true)).toBe(false);
+    expect(isOtherMod(key({ metaKey: true }), false)).toBe(true);
+    expect(isOtherMod(key({ ctrlKey: true }), false)).toBe(false);
+  });
+});
+
+describe("displayKeys", () => {
+  it("keeps the key caps on macOS", () => {
+    expect(displayKeys(["⌥", "⌘", "1–4"], true)).toEqual(["⌥", "⌘", "1–4"]);
+  });
+
+  it("converts the entries as one chord on Windows", () => {
+    expect(displayKeys(["⌥", "⌘", "1–4"], false)).toEqual(["Alt", "1–4"]);
+    expect(displayKeys(["⌘", "⇧", "R"], false)).toEqual(["Ctrl", "Shift", "R"]);
+    expect(displayKeys(["⌘", "↵"], false)).toEqual(["Ctrl", "Enter"]);
+    expect(displayKeys(["⌘", ","], false)).toEqual(["Ctrl", ","]);
+    expect(displayKeys(["⌘", "click"], false)).toEqual(["Ctrl", "click"]);
+    expect(displayKeys(["⌘", "↑ / ↓"], false)).toEqual(["Ctrl", "↑ / ↓"]);
+    expect(displayKeys(["⌥"], false)).toEqual(["Alt"]);
+  });
+
+  it("leaves entries without a modifier alone", () => {
+    expect(displayKeys(["↑", "↓"], false)).toEqual(["↑", "↓"]);
+    expect(displayKeys(["Esc"], false)).toEqual(["Esc"]);
   });
 });

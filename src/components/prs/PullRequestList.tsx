@@ -61,6 +61,7 @@ import { announceListRefreshed } from "./listEvents";
 import { PrHoverCard, useHoverCard } from "./PrHoverCard";
 import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 import { useFollowedPrsOf } from "./sync";
+import { isCommand, isMod } from "../../lib/keys";
 
 // ─── Remembered preferences ─────────────────────────────────────────────────
 
@@ -570,7 +571,7 @@ export function PullRequestList({
     if (!ownRefreshShortcut) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = isCommand(event);
       if (command && event.key.toLowerCase() === "r") {
         event.preventDefault();
         void refresh();
@@ -1096,7 +1097,7 @@ function PrRow({
           ? onOpen
           : (event) => {
               // ⌘-click: follow it and open it. A plain click leaves it (its text is selectable).
-              if (!event.metaKey || busy || window.getSelection()?.toString()) return;
+              if (!isMod(event) || busy || window.getSelection()?.toString()) return;
               event.preventDefault();
               onFollowAndOpen();
             }

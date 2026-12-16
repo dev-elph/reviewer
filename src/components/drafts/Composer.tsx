@@ -6,6 +6,7 @@ import { errorMessage } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
 import { AttachButton, useAttach } from "../conversation/attach";
 import { Button, Kbd } from "../ui";
+import { isMod } from "../../lib/keys";
 
 /**
  * The comment box: write (or edit) a draft's markdown, preview it, and save with `⌘↵` or cancel
@@ -116,7 +117,7 @@ export function Composer({
     <div
       className="rounded-md border border-accent/50 bg-surface shadow-sm"
       onKeyDown={(event) => {
-        if (event.key === "Enter" && event.metaKey) {
+        if (event.key === "Enter" && isMod(event)) {
           event.preventDefault();
           event.stopPropagation();
           void save();

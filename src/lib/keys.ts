@@ -8,6 +8,11 @@ export function isMod(e: KeyLike, mac: boolean = IS_MAC): boolean {
   return mac ? e.metaKey : e.ctrlKey;
 }
 
+/** The other platform's command modifier (Ctrl on macOS, ⌘ elsewhere): sites that must not fire with it held. */
+export function isOtherMod(e: KeyLike, mac: boolean = IS_MAC): boolean {
+  return mac ? e.ctrlKey : e.metaKey;
+}
+
 /** The command modifier alone. */
 export function isCommand(e: KeyLike, mac: boolean = IS_MAC): boolean {
   return isMod(e, mac) && !(mac ? e.ctrlKey : e.metaKey) && !e.altKey && !e.shiftKey;
@@ -53,6 +58,18 @@ function chord(modifiers: string, key: string | undefined): string {
 export function displayShortcut(keys: string, mac: boolean = IS_MAC): string {
   if (mac) return keys;
   return keys.replace(CHORD, (_m, modifiers: string, key: string | undefined) => chord(modifiers, key));
+}
+
+/**
+ * A shortcut given as one key cap per entry (["⌥", "⌘", "1–4"]) as the key caps to show. The
+ * entries are one chord, so they are converted together (Alt+1–4, not Alt+Ctrl+1–4); macOS keeps
+ * them as written, and so do entries with no modifier (["↑", "↓"] are two keys, not a chord).
+ */
+export function displayKeys(keys: string[], mac: boolean = IS_MAC): string[] {
+  if (mac) return keys;
+  const chordText = keys.map((key, i) => (key === "click" && i > 0 ? "-click" : key)).join("");
+  if (!/[⌘⌥⌃⇧]/.test(chordText)) return keys;
+  return displayShortcut(chordText, mac).split("+");
 }
 
 /** Free text with glyph chords in it ("In ⌘O's viewer: …"), converted chord by chord. */

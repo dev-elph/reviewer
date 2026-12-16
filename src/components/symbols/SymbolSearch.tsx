@@ -74,6 +74,7 @@ import {
 import { Highlighter, languageOf, type Segment } from "../diff/highlight";
 import "../diff/diff.css";
 import { Kbd } from "../ui";
+import { isMod, isOtherMod } from "../../lib/keys";
 
 /** Text search starts at this many characters (as the core's `MIN_TEXT_QUERY`). */
 const MIN_TEXT_QUERY = 3;
@@ -355,7 +356,7 @@ export function useSymbolSearch(
         event.preventDefault();
         event.stopImmediatePropagation();
       };
-      const command = event.metaKey && !event.ctrlKey && !event.altKey;
+      const command = isMod(event) && !isOtherMod(event) && !event.altKey;
       if (command && event.key.toLowerCase() === "o") {
         take();
         const wanted: Kind = event.shiftKey ? "files" : "symbols";
@@ -1178,7 +1179,7 @@ function CodePane({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (!event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!isMod(event) || isOtherMod(event) || event.altKey) return;
       if (event.key.toLowerCase() !== "g") return;
       event.preventDefault();
       if (!findOpen) showFind();

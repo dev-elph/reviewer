@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Kbd } from "../ui";
 import { SHORTCUTS, SHORTCUT_SECTIONS } from "../../lib/shortcuts";
+import { displayKeys, displayShortcutsInText, isCommand } from "../../lib/keys";
 
 const TOGGLE_EVENT = "reviewer:toggle-shortcuts";
 
@@ -22,8 +23,7 @@ export function ShortcutsOverlay() {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const isToggle =
-        event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key === ".";
+      const isToggle = isCommand(event) && event.key === ".";
       if (isToggle) {
         event.preventDefault();
         toggle();
@@ -57,6 +57,8 @@ export function ShortcutsOverlay() {
         (!query ||
           s.description.toLowerCase().includes(query) ||
           s.keys.join("").toLowerCase().includes(query) ||
+          displayKeys(s.keys).join("+").toLowerCase().includes(query) ||
+          displayShortcutsInText(s.description).toLowerCase().includes(query) ||
           section.toLowerCase().includes(query)),
     ),
   })).filter((group) => group.items.length > 0);
@@ -98,9 +100,9 @@ export function ShortcutsOverlay() {
                 <ul className="space-y-1">
                   {items.map((s) => (
                     <li key={s.description + s.keys.join("")} className="flex items-start gap-2">
-                      <span className="flex-1">{s.description}</span>
+                      <span className="flex-1">{displayShortcutsInText(s.description)}</span>
                       <span className="flex shrink-0 gap-0.5">
-                        {s.keys.map((key) => (
+                        {displayKeys(s.keys).map((key) => (
                           <Kbd key={key}>{key}</Kbd>
                         ))}
                       </span>

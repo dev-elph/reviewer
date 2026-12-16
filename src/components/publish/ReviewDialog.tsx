@@ -55,6 +55,7 @@ import {
   progressText,
 } from "./format";
 import { syncAndWait } from "./online";
+import { isMod } from "../../lib/keys";
 
 /** Summaries and events being written, per PR, kept while the dialog is closed. */
 const summaries = new Map<string, string>();
@@ -317,7 +318,7 @@ export function ReviewDialog({
         onKeyDown={(keyEvent) => {
           // Keys typed here never reach the diff's shortcuts behind the dialog.
           keyEvent.stopPropagation();
-          if (keyEvent.key === "Enter" && keyEvent.metaKey && !keyEvent.altKey) {
+          if (keyEvent.key === "Enter" && isMod(keyEvent) && !keyEvent.altKey) {
             keyEvent.preventDefault();
             void (keyEvent.shiftKey ? add() : publish());
           }

@@ -47,6 +47,7 @@ import {
 } from "./find";
 import { FIND_CASE_SENSITIVE, usePreference } from "./preferences";
 import { ROW_HEIGHT } from "./rows";
+import { isCommand, isMod, isOtherMod } from "../../lib/keys";
 
 /** The pause after typing before the phrase is searched. */
 const DEBOUNCE_MS = 200;
@@ -111,7 +112,7 @@ export function useFindState(active: boolean): FindState {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = isCommand(event);
       if (!command || event.key.toLowerCase() !== "f") return;
       event.preventDefault();
       show(isTextField(event.target) ? undefined : selectedPhrase());
@@ -419,7 +420,7 @@ export function useFindMatches({
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (!event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!isMod(event) || isOtherMod(event) || event.altKey) return;
       if (event.key.toLowerCase() !== "g") return;
       event.preventDefault();
       if (!open) show();

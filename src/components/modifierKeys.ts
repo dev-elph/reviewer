@@ -1,5 +1,7 @@
+import { isMod } from "../lib/keys";
+
 /**
- * Marks the page while ⌘ is held (`<html data-command>`), so styles can show what a ⌘-click
+ * Marks the page while the command key (⌘, Ctrl on Windows) is held (`<html data-command>`), so styles can show what a ⌘-click
  * would do: a PR not followed yet highlights like a followed one (⌘-click follows and opens it).
  * Installed once, at startup.
  */
@@ -13,9 +15,9 @@ export function installModifierTracking() {
     if (held) root.dataset.command = "";
     else delete root.dataset.command;
   };
-  window.addEventListener("keydown", (event) => set(event.metaKey));
-  window.addEventListener("keyup", (event) => set(event.metaKey));
+  window.addEventListener("keydown", (event) => set(isMod(event)));
+  window.addEventListener("keyup", (event) => set(isMod(event)));
   // ⌘ pressed or released while another app had the focus.
-  window.addEventListener("pointermove", (event) => set(event.metaKey), { passive: true });
+  window.addEventListener("pointermove", (event) => set(isMod(event)), { passive: true });
   window.addEventListener("blur", () => set(false));
 }

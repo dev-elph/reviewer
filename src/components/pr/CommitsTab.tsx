@@ -33,6 +33,7 @@ import { useSwipeBack, type SwipeBackdrop } from "../prs/swipeBack";
 import { useSymbolSearch } from "../symbols/SymbolSearch";
 import { Badge, IconButton, focusRing } from "../ui";
 import { CopyChip } from "./CopyChip";
+import { isCommand } from "../../lib/keys";
 
 export type CommitsState =
   | { state: "loading" }
@@ -454,7 +455,7 @@ function CommitView({
       if (document.querySelector('[aria-modal="true"]')) return;
       const { previous, next, onOpen } = latest.current;
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = isCommand(event);
       const back =
         (plain && !event.shiftKey && event.key === "Escape") ||
         (command && event.key === "Backspace");

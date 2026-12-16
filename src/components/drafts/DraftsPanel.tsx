@@ -22,6 +22,7 @@ import {
   useAllDrafts,
   useDraftsPanel,
 } from "./store";
+import { isCommandShift } from "../../lib/keys";
 
 interface PrKey {
   repositoryId: RepositoryId;
@@ -46,7 +47,7 @@ export function DraftsPanelHost({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const commandShift = event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey;
+      const commandShift = isCommandShift(event);
       if (commandShift && event.key.toLowerCase() === "d") {
         event.preventDefault();
         toggleDraftsPanel();
