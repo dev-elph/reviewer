@@ -1,7 +1,7 @@
 //! Updates: Reviewer checks the latest release in its GitHub repository for a newer version and
 //! installs it, with the updater plugin. The release's `latest.json` (written by
-//! `scripts/release.sh`) names the version, its notes, and `Reviewer.app.tar.gz` with its
-//! signature. Before it replaces the app, the plugin checks that signature against the public key
+//! `scripts/release.sh`) names the version, its notes, and per platform the artifact with its
+//! signature: `Reviewer.app.tar.gz` on macOS, the NSIS `Reviewer-setup.exe` on Windows. Before it replaces the app, the plugin checks that signature against the public key
 //! in `tauri.conf.json`, and checks that it was made for the version `latest.json` announces.
 //!
 //! The check is the one request to GitHub that isn't a catalog operation: an anonymous download
@@ -9,10 +9,10 @@
 //! and says nothing about them beyond the app's version.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use reviewer_core::{Core, ErrorMessage};
+use reviewer_core::ErrorMessage;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
@@ -92,8 +92,9 @@ pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, ErrorMess
     Ok(available)
 }
 
-/// Downloads the update the last check found, replaces the app with it, and restarts. Only
-/// returns on failure, with the running app as it was.
+/// Downloads the update the last check found, replaces the app with it, and restarts (on
+/// Windows the installer does, and the process exits inside the plugin). Only returns on
+/// failure, with the running app as it was.
 pub async fn install(app: AppHandle) -> Result<(), ErrorMessage> {
     ensure_installed_app()?;
     let mut update = app.state::<Updates>().found().clone().ok_or_else(|| {
@@ -107,39 +108,82 @@ pub async fn install(app: AppHandle) -> Result<(), ErrorMessage> {
     let mut downloaded = 0u64;
     let mut reported = Instant::now() - PROGRESS_INTERVAL;
     let emitter = app.clone();
-    update
-        .download_and_install(
-            |chunk, total| {
-                downloaded += chunk as u64;
-                let done = total.is_some_and(|total| downloaded >= total);
-                if done || reported.elapsed() >= PROGRESS_INTERVAL {
-                    reported = Instant::now();
-                    let progress = UpdateProgress::Downloading { downloaded, total };
-                    let _ = emitter.emit(UPDATE_EVENT, progress);
-                }
-            },
-            || {
-                let _ = emitter.emit(UPDATE_EVENT, UpdateProgress::Installing);
-            },
-        )
-        .await
-        .map_err(|error| failure("update_install", "Couldn't install the update", error))?;
+    #[cfg(windows)]
+    {
+        let bytes = update
+            .download(
+                |chunk, total| {
+                    downloaded += chunk as u64;
+                    let done = total.is_some_and(|total| downloaded >= total);
+                    if done || reported.elapsed() >= PROGRESS_INTERVAL {
+                        reported = Instant::now();
+                        let progress = UpdateProgress::Downloading { downloaded, total };
+                        let _ = emitter.emit(UPDATE_EVENT, progress);
+                    }
+                },
+                || {
+                    let _ = emitter.emit(UPDATE_EVENT, UpdateProgress::Installing);
+                },
+            )
+            .await
+            .map_err(|error| failure("update_install", "Couldn't install the update", error))?;
 
-    let _ = app.emit(UPDATE_EVENT, UpdateProgress::Restarting);
-    // The new app is in place. Restart once nothing is half-written, holding writes off so none
-    // starts meanwhile (see `reviewer_core::quitting`).
-    tauri::async_runtime::spawn_blocking(move || {
-        let core = app.state::<AppState>().core();
-        let _held = core.as_ref().map(|core| core.hold_writes());
-        app.restart();
-    })
-    .await
-    .map_err(|error| {
-        ErrorMessage::new(
-            "update_restart",
-            format!("The update is installed, but Reviewer couldn't restart: {error}. Quit and open it again."),
-        )
-    })
+        let _ = app.emit(UPDATE_EVENT, UpdateProgress::Restarting);
+        // Installing runs the installer and exits the process from inside `install` (the plugin
+        // does it, not us), so writes are held only around that call: waiting for a sync, publish
+        // or "Send now" that's running, then keeping new ones off. If the installer can't be
+        // launched, `install` returns the error and the guard drops, leaving the app as it was.
+        tauri::async_runtime::spawn_blocking(move || {
+            let core = app.state::<AppState>().core();
+            let _held = core.as_ref().map(|core| core.hold_writes());
+            update.install(bytes)
+        })
+        .await
+        .map_err(|error| {
+            ErrorMessage::new(
+                "update_install",
+                format!("Couldn't install the update: {error}"),
+            )
+        })?
+        .map_err(|error| failure("update_install", "Couldn't install the update", error))
+    }
+
+    #[cfg(not(windows))]
+    {
+        update
+            .download_and_install(
+                |chunk, total| {
+                    downloaded += chunk as u64;
+                    let done = total.is_some_and(|total| downloaded >= total);
+                    if done || reported.elapsed() >= PROGRESS_INTERVAL {
+                        reported = Instant::now();
+                        let progress = UpdateProgress::Downloading { downloaded, total };
+                        let _ = emitter.emit(UPDATE_EVENT, progress);
+                    }
+                },
+                || {
+                    let _ = emitter.emit(UPDATE_EVENT, UpdateProgress::Installing);
+                },
+            )
+            .await
+            .map_err(|error| failure("update_install", "Couldn't install the update", error))?;
+
+        let _ = app.emit(UPDATE_EVENT, UpdateProgress::Restarting);
+        // The new app is in place. Restart once nothing is half-written, holding writes off so none
+        // starts meanwhile (see `reviewer_core::quitting`).
+        tauri::async_runtime::spawn_blocking(move || {
+            let core = app.state::<AppState>().core();
+            let _held = core.as_ref().map(|core| core.hold_writes());
+            app.restart();
+        })
+        .await
+        .map_err(|error| {
+            ErrorMessage::new(
+                "update_restart",
+                format!("The update is installed, but Reviewer couldn't restart: {error}. Quit and open it again."),
+            )
+        })
+    }
 }
 
 fn updater(app: &AppHandle) -> Result<Updater, ErrorMessage> {
@@ -160,26 +204,14 @@ fn updater(app: &AppHandle) -> Result<Updater, ErrorMessage> {
         }
         Err(_) => builder,
     };
-    // On Windows the plugin runs the installer and then exits the process itself, so `install`
-    // never gets to its own restart (where macOS holds writes). This hook runs right before that
-    // exit: it waits for a running sync, publish or "Send now" to finish and then holds writes
-    // off for good, since the process is about to end. (Only called on Windows.)
-    let exiting = app.clone();
-    let builder = builder.on_before_exit(move || {
-        if let Ok(core) = exiting.state::<AppState>().core() {
-            // Leaked on purpose: the guard borrows the core and must outlive this call, and it's
-            // never released.
-            let core: &'static Arc<Core> = Box::leak(Box::new(core));
-            std::mem::forget(core.hold_writes());
-        }
-    });
     builder
         .build()
         .map_err(|error| failure("update_check", "Couldn't check for updates", error))
 }
 
-/// Refuses to install over anything but an installed Reviewer.app: the plugin replaces the
-/// folder the executable is in, which in a development build is `target/debug`.
+/// Refuses to install over anything but an installed Reviewer: on macOS the plugin replaces the
+/// folder the executable is in, which in a development build is `target/debug`; on Windows only
+/// the NSIS-installed app (with its uninstaller beside it) updates.
 fn ensure_installed_app() -> Result<(), ErrorMessage> {
     let executable = std::env::current_exe().map_err(|error| {
         ErrorMessage::new(

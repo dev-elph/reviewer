@@ -1,6 +1,6 @@
 /**
  * Settings › About (story 230): Reviewer's version (with "Check for Updates" and whether it checks
- * on its own, see `updates/store.ts`; on Windows, where new versions are), copyright and license,
+ * on its own, see `updates/store.ts`), copyright and license,
  * and the open-source software that ships in it, each with its license texts (and NOTICE files).
  * The list comes from `src/generated/third-party-licenses.json`, which
  * `scripts/third-party-licenses.mjs` writes from the real dependency tree (`npm run licenses`).
@@ -83,7 +83,9 @@ function ReviewerSection() {
             <UpdateStatus />
           </span>
         </Row>
-        <Row label="Updates"><AutomaticChecks /></Row>
+        <Row label="Updates">
+          <AutomaticChecks />
+        </Row>
         <Row label="Copyright">
           <span className="selectable">{reviewer.copyright.replace("(c)", "©")}</span>
         </Row>
