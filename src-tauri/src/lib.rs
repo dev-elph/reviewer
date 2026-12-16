@@ -28,6 +28,11 @@ use state::AppState;
 use sync::SyncWorker;
 use updates::Updates;
 
+/// The `id` of the maximize button the page draws on Windows (`MAXIMIZE_BUTTON_ID` in
+/// `src/components/windowControls.tsx`): the Snap Layouts overlay follows it.
+#[cfg(windows)]
+const MAXIMIZE_BUTTON_ID: &str = "window-maximize";
+
 /// `reviewer --mcp` (see [`mcp::run_bridge`]); returns the exit code.
 pub fn run_mcp_bridge() -> i32 {
     mcp::run_bridge()
@@ -48,6 +53,17 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    // The window has no native title bar on Windows (`tauri.windows.conf.json`): the page draws
+    // the window controls (`windowControls.tsx`). Windows 11 shows Snap Layouts only over a
+    // maximize button its hit test finds, so the plugin keeps a transparent native window over
+    // ours, placed from the button's position in the page, and maximizes or restores on its click.
+    // It does nothing on Windows 10.
+    #[cfg(windows)]
+    let builder = builder.plugin(
+        tauri_plugin_snap_layout::init()
+            .button_id(MAXIMIZE_BUTTON_ID)
+            .build(),
+    );
     builder
         // Links in the default browser, folders in Finder / File Explorer (`commands.rs`). Without
         // its click handler for `<a target="_blank">`: every link goes through `open_url`, and the

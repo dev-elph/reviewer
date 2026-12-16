@@ -125,6 +125,8 @@ function DraftsPanel({
           ? "absolute right-0 top-0 z-40 shadow-[-12px_0_32px_rgb(0_0_0/0.25)]"
           : "relative z-20",
       )}
+      // Which header reaches the window's top-right corner (Windows' window controls, `index.css`).
+      data-side-panel={overlay ? "over" : "beside"}
       aria-label="Drafts"
     >
       <header

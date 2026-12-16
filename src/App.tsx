@@ -582,7 +582,9 @@ export default function App() {
   return (
     <PrLinks.Provider value={prLinks}>
     <TitleBarSlot value={titleSlot}>
-    <div className="relative flex h-full">
+    {/* `app-frame`: the title bar, then the panels beside it (`[data-side-panel]`); on Windows the
+        rightmost header leaves room for the window controls (`index.css`). */}
+    <div className="app-frame relative flex h-full">
       <ShortcutsOverlay />
       <Tooltips />
       <MenuHost />
