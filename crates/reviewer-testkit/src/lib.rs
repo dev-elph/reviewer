@@ -196,7 +196,7 @@ impl Fixture {
             .tempdir()
             .expect("create fixture temp dir");
         // Canonical, so paths compare equal to what git prints (macOS /private/var).
-        let root = tmp.path().canonicalize().expect("canonicalize fixture dir");
+        let root = dunce::canonicalize(tmp.path()).expect("canonicalize fixture dir");
         let home = root.join("home");
         std::fs::create_dir_all(home.join(".config/git")).expect("create fixture home");
         std::fs::create_dir_all(root.join("scratch")).expect("create scratch dir");
@@ -964,11 +964,29 @@ mod tests {
             fx.user_git(fx.clone_dir(), &["config", "user.name"]),
             USER_NAME
         );
-        assert!(
-            fx.try_git(fx.clone_dir(), &["config", "--system", "--list"])
-                .unwrap_or_default()
-                .is_empty()
-        );
+        // Git for Windows ships a system config; what matters is that the
+        // fixture never reads it: every setting comes from the command line
+        // or from a file inside the fixture root (the clone's own
+        // `.git/config` is listed relative to it).
+        let listing = fx
+            .try_git(fx.clone_dir(), &["config", "--list", "--show-origin"])
+            .expect("list config");
+        let root = fx.root().to_string_lossy().replace('\\', "/");
+        for line in listing.lines() {
+            let origin = line.split('\t').next().unwrap_or_default();
+            // Git quotes paths with backslashes and doubles them.
+            let origin = origin
+                .replace("\\\\", "/")
+                .replace('\\', "/")
+                .replace('"', "");
+            assert!(
+                origin == "command line:"
+                    || origin
+                        .strip_prefix("file:")
+                        .is_some_and(|path| path == ".git/config" || path.starts_with(&root)),
+                "config read from outside the fixture: {line}"
+            );
+        }
     }
 
     #[test]
