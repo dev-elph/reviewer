@@ -2,10 +2,12 @@
  * Updates: whether a newer Reviewer is out, and the dialog that installs it. The latest GitHub
  * release is checked a few seconds after launch and then every few hours, unless Settings › About
  * turns that off; Settings › About also checks on demand. While there's a newer version, the
- * sidebar's footer shows it, and clicking it opens the dialog.
+ * sidebar's footer shows it, and clicking it opens the dialog. Windows has no updater yet: nothing
+ * is checked there, and Settings › About points to the releases instead.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { core, errorMessage, type AvailableUpdate } from "../../lib/core";
+import { IS_MAC } from "../../lib/platform";
 import { usePreference } from "../diff/preferences";
 
 /** Check for updates on launch and every few hours (on by default). */
@@ -75,7 +77,8 @@ export function useUpdate(): UpdateState {
 export function useAutomaticUpdateChecks() {
   const [automatic] = usePreference(CHECK_FOR_UPDATES, true);
   useEffect(() => {
-    if (!automatic) return;
+    // Windows has no updater yet (its check only says so); Settings › About links the releases.
+    if (!automatic || !IS_MAC) return;
     const first = window.setTimeout(() => void checkForUpdate(), FIRST_CHECK_AFTER_MS);
     const every = window.setInterval(() => void checkForUpdate(), CHECK_EVERY_MS);
     return () => {

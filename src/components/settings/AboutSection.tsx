@@ -1,16 +1,17 @@
 /**
  * Settings › About (story 230): Reviewer's version (with "Check for Updates" and whether it checks
- * on its own, see `updates/store.ts`), copyright and license, and the open-source
- * software that ships in it, each with its license texts (and NOTICE files). The list comes from
- * `src/generated/third-party-licenses.json`, which `scripts/third-party-licenses.mjs` writes from
- * the real dependency tree (`npm run licenses`). SettingsView loads this module lazily, so the
- * texts stay out of the main bundle.
+ * on its own, see `updates/store.ts`; on Windows, where new versions are), copyright and license,
+ * and the open-source software that ships in it, each with its license texts (and NOTICE files).
+ * The list comes from `src/generated/third-party-licenses.json`, which
+ * `scripts/third-party-licenses.mjs` writes from the real dependency tree (`npm run licenses`).
+ * SettingsView loads this module lazily, so the texts stay out of the main bundle.
  */
 import { getVersion } from "@tauri-apps/api/app";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import generated from "../../generated/third-party-licenses.json";
 import { core } from "../../lib/core";
+import { IS_MAC } from "../../lib/platform";
 import { usePreference } from "../diff/preferences";
 import { FilterBox, useFilterShortcut } from "../FilterBox";
 import { ChevronDownIcon } from "../icons";
@@ -44,6 +45,9 @@ interface ThirdPartyLicenses {
 }
 
 const DATA = generated as ThirdPartyLicenses;
+
+/** Where new versions are published (the update check reads the latest one's `latest.json`). */
+const RELEASES_URL = "https://github.com/dev-elph/reviewer/releases";
 
 const ECOSYSTEMS: Record<LicensedPackage["ecosystem"], string> = {
   crate: "Rust crate",
@@ -80,12 +84,10 @@ function ReviewerSection() {
             <span className="selectable tabular-nums">
               {version === undefined ? "…" : (version ?? "—")}
             </span>
-            <UpdateStatus />
+            {IS_MAC && <UpdateStatus />}
           </span>
         </Row>
-        <Row label="Updates">
-          <AutomaticChecks />
-        </Row>
+        <Row label="Updates">{IS_MAC ? <AutomaticChecks /> : <ReleasesNote />}</Row>
         <Row label="Copyright">
           <span className="selectable">{reviewer.copyright.replace("(c)", "©")}</span>
         </Row>
@@ -165,6 +167,26 @@ function AutomaticChecks() {
         </span>
       </span>
     </label>
+  );
+}
+
+/** Windows has no updater yet (its check refuses): where new versions are instead. */
+function ReleasesNote() {
+  return (
+    <span className="text-muted">
+      Automatic updates come later on Windows. New versions are on{" "}
+      <a
+        href={RELEASES_URL}
+        className="cursor-pointer text-accent underline-offset-2 hover:underline"
+        onClick={(event) => {
+          event.preventDefault();
+          void core.openUrl(RELEASES_URL).catch(() => {});
+        }}
+      >
+        GitHub releases
+      </a>
+      .
+    </span>
   );
 }
 
