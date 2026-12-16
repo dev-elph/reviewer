@@ -248,7 +248,7 @@ export function ClosedPrNotice({ pr }: { pr: FollowedPr }) {
       {pr.unpublishedDraftsWarning && (
         <span className="font-medium text-warning">
           You still have {plural(pr.drafts, "unpublished draft")} on it: publish{" "}
-          {pr.drafts === 1 ? "it" : "them"}, or {pr.drafts === 1 ? "it stays" : "they stay"} on
+          {pr.drafts === 1 ? "it" : "them"}, or {pr.drafts === 1 ? "it stays" : "they stay"} on{" "}
           {THIS_COMPUTER} only.{" "}
         </span>
       )}

@@ -43,7 +43,7 @@ export function AuditLogSection() {
         </Button>
       </div>
       <p className="mt-1 max-w-3xl text-muted">
-        Every write Reviewer made on GitHub, newest first (the last {SHOWN}), recorded on {THIS_COMPUTER}
+        Every write Reviewer made on GitHub, newest first (the last {SHOWN}), recorded on {THIS_COMPUTER}{" "}
         as it happened. Texts are cut to their first 80 characters.
       </p>
       {error && <p className="selectable mt-2 text-danger">{error}</p>}
