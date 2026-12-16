@@ -6,6 +6,12 @@ use crate::registry::RepositoryId;
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
+/// The Refresh shortcut, as the messages below name it.
+#[cfg(windows)]
+const REFRESH_SHORTCUT: &str = "Ctrl+R";
+#[cfg(not(windows))]
+const REFRESH_SHORTCUT: &str = "⌘R";
+
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
     #[error("There's no folder at {path}.")]
@@ -136,7 +142,8 @@ pub enum CoreError {
 
     /// Edit or Delete on a comment that isn't one of your pending review's here (story 236).
     #[error(
-        "That comment isn't in your pending review any more: it was submitted or deleted, maybe on github.com. Refresh the PR (⌘R) to see where it is now."
+        "That comment isn't in your pending review any more: it was submitted or deleted, maybe on github.com. Refresh the PR ({}) to see where it is now.",
+        REFRESH_SHORTCUT
     )]
     PendingCommentNotFound { id: String },
 

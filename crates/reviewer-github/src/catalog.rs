@@ -52,6 +52,20 @@ const fn op(
 use Access::{Read, Write};
 use OperationId::*;
 
+// R13's "when" and W11's name say where pasted and downloaded files are kept.
+#[cfg(windows)]
+const R13_WHEN: &str =
+    "following a PR, and refreshing it, for comments whose attachments aren't on this computer yet";
+#[cfg(not(windows))]
+const R13_WHEN: &str =
+    "following a PR, and refreshing it, for comments whose attachments aren't on this Mac yet";
+#[cfg(windows)]
+const W11_NAME: &str =
+    "Upload an image or video pasted into a comment, kept on this computer until then";
+#[cfg(not(windows))]
+const W11_NAME: &str =
+    "Upload an image or video pasted into a comment, kept on this Mac until then";
+
 #[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
     op(R1, Read, "Current user login", "startup", "GraphQL viewer", "none",
@@ -78,7 +92,7 @@ pub const OPERATIONS: &[Operation] = &[
         "pr<i>: repository(owner, name) { pullRequest(number) { statusCheckRollup { state contexts { counts by state } } } }"),
     op(R12, Read, "People who can be assigned to the repository's PRs (login, name, avatar)", "assigning someone from the PR list", "GraphQL repository.assignableUsers, paginated", "Metadata: read",
         "repository(owner, name) { assignableUsers(first: 100, after) { nodes { id login name avatarUrl(size: 64) } pageInfo } }"),
-    op(R13, Read, "Attachment links of comments (images and videos, as short-lived signed links); each file is then downloaded from its signed link, without credentials", "following a PR, and refreshing it, for comments whose attachments aren't on this Mac yet", "GraphQL nodes(ids) { bodyHTML }", "Pull requests: read, or Issues: read",
+    op(R13, Read, "Attachment links of comments (images and videos, as short-lived signed links); each file is then downloaded from its signed link, without credentials", R13_WHEN, "GraphQL nodes(ids) { bodyHTML }", "Pull requests: read, or Issues: read",
         "nodes(ids: [...]) { ... on IssueComment { id bodyHTML } ... on PullRequestReview { id bodyHTML } ... on PullRequestReviewComment { id bodyHTML } ... on PullRequest { id bodyHTML } }"),
     op(W1, Write, "Start a pending review at the pinned head", "adding to the pending review or publishing, when there's none (or it's moved)", "addPullRequestReview(commitOID)", "Pull requests: write",
         "addPullRequestReview(input: { pullRequestId, commitOID })"),
@@ -100,7 +114,7 @@ pub const OPERATIONS: &[Operation] = &[
         "addAssigneesToAssignable(input: { assignableId: <PR node id>, assigneeIds: [<user node id>] }) { assignable { ... on PullRequest { assignees(first: 10) { nodes { login name avatarUrl } } } } }"),
     op(W10, Write, "React to a comment, or take your reaction back", "the reactions under comments in Discussions and threads", "addReaction / removeReaction", "Pull requests: write, or Issues: write",
         "addReaction(input: { subjectId: <comment or review node id>, content }) { subject { reactionGroups { content viewerHasReacted reactors { totalCount } } } }"),
-    op(W11, Write, "Upload an image or video pasted into a comment, kept on this Mac until then", "publishing (or Send now) a comment that shows one, before anything else is written", "POST uploads.github.com/user-attachments/assets: what github.com's own paste and `gh … --attach` use; not in GitHub's documented API", "Write access to the repository (GitHub may refuse personal access tokens here)",
+    op(W11, Write, W11_NAME, "publishing (or Send now) a comment that shows one, before anything else is written", "POST uploads.github.com/user-attachments/assets: what github.com's own paste and `gh … --attach` use; not in GitHub's documented API", "Write access to the repository (GitHub may refuse personal access tokens here)",
         "POST https://uploads.github.com/user-attachments/assets?name=<file name>&content_type=<media type>&repository_id=<repository's numeric id>, body: the file's bytes → { url }"),
     op(W12, Write, "Edit a comment of your pending review", "Edit on a pending comment", "updatePullRequestReviewComment", "Pull requests: write",
         "updatePullRequestReviewComment(input: { pullRequestReviewCommentId, body }) { pullRequestReviewComment { id body updatedAt } }"),

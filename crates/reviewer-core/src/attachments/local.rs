@@ -50,6 +50,12 @@ pub const MAX_UPLOAD_VIDEO_BYTES: u64 = 100 * 1024 * 1024;
 /// How a comment links a file waiting on this Mac: this, then its key.
 pub const LOCAL_LINK: &str = "https://attachments.reviewer.invalid/";
 
+/// The computer the files wait on, as the messages below name it.
+#[cfg(windows)]
+const THIS_COMPUTER: &str = "this computer";
+#[cfg(not(windows))]
+const THIS_COMPUTER: &str = "this Mac";
+
 /// A file put into a comment box, kept on this Mac until the comment is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +86,7 @@ impl Core {
         let file_name = format!("{key}.{extension}");
         write_atomically(&self.attachments.dir, &file_name, bytes).map_err(|error| {
             CoreError::InvalidAttachment {
-                message: format!("Reviewer couldn't keep {name} on this Mac: {error}."),
+                message: format!("Reviewer couldn't keep {name} on {THIS_COMPUTER}: {error}."),
             }
         })?;
         let now = rfc3339(SystemTime::now());
@@ -136,10 +142,10 @@ impl Core {
         let mut database_id: Option<u64> = None;
         let mut uploaded = 0;
         for key in &keys {
-            let missing = || {
-                CoreError::InvalidAttachment {
-                message: "An image or video in what you're sending isn't on this Mac any more. Remove its link from the comment (or paste the file again), then try again. Nothing was sent.".into(),
-            }
+            let missing = || CoreError::InvalidAttachment {
+                message: format!(
+                    "An image or video in what you're sending isn't on {THIS_COMPUTER} any more. Remove its link from the comment (or paste the file again), then try again. Nothing was sent."
+                ),
             };
             let local = locals.get(key).ok_or_else(missing)?;
             if let Some(url) = &local.uploaded_url {
