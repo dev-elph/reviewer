@@ -3769,7 +3769,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "keyring",
  "reviewer-core",
@@ -3787,7 +3787,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-anchor"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "reviewer-git",
  "reviewer-github",
@@ -3799,7 +3799,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -3820,7 +3820,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-git"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "gix",
  "hex",
@@ -3833,7 +3833,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-github"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "reqwest 0.12.28",
  "serde",
@@ -3844,7 +3844,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-mcp"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -3853,7 +3853,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-structure"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "globset",
  "serde",
@@ -3882,7 +3882,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-testkit"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "tempfile",
 ]
