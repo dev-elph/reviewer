@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     # Linux is left out on purpose: the Tauri shell needs GTK there, and the gh_contract

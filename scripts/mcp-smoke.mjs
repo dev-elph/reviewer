@@ -15,7 +15,9 @@ import { createInterface } from "node:readline";
 const TIMEOUT_MS = 5000;
 const NOT_RUNNING = "Reviewer isn't running";
 
+let child;
 function fail(message) {
+  child?.kill();
   console.error(`FAIL: ${message}`);
   process.exit(1);
 }
@@ -37,7 +39,7 @@ if (flag("--args") !== undefined) {
   }
 }
 
-const child = spawn(exe, ["--mcp"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+child = spawn(exe, ["--mcp"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
 child.on("error", (e) => fail(`couldn't start ${exe}: ${e.message}`));
 let stderr = "";
 child.stderr.on("data", (d) => (stderr += d));
@@ -109,5 +111,6 @@ if (callTool) {
   console.log(`tools/call ${name} ok: answered "${text.slice(0, 60)}..." (isError)`);
 }
 child.stdin.end();
+child.kill();
 console.log("PASS");
 setTimeout(() => process.exit(0), 50);
