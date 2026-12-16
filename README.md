@@ -8,6 +8,7 @@ An offline-first macOS app for reviewing GitHub pull requests. It works on the c
 - [`git`](https://git-scm.com) 2.36 or later on your shell's PATH: Xcode's Command Line Tools (`xcode-select --install`) or Homebrew. With git 2.42 or later, diffs read `.gitattributes` from the PR's commit; older gits read them from your clone's checkout.
 - A local clone of each repository you review, with a github.com remote (GitHub Enterprise isn't supported). PRs are fetched into it with your own git credentials (an SSH key or a credential helper), which must work without a password prompt.
 - Access to GitHub: the GitHub CLI [`gh`](https://cli.github.com), logged in (`gh auth login`), or a fine-grained personal access token kept in the macOS Keychain (Settings › GitHub access). With a token, `gh` isn't needed.
+- Windows 10 (1803 or later) or 11, x64, is supported for testers; see [Windows (testers)](#windows-testers).
 - To build: [Rust](https://rustup.rs) 1.88 or later (edition 2024, let chains) and [Node.js](https://nodejs.org) 18 or later.
 
 ## Build and run
@@ -19,6 +20,17 @@ npm run tauri build -- --debug --bundles app        # a debug Reviewer.app in ta
 ```
 
 Then register a repository: pick any local folder of it (the main clone or one of its worktrees). Reviewer never checks anything out or touches your working copies; the commits it fetches live under `refs/reviewer/` in your clone.
+
+## Windows (testers)
+
+Reviewer also runs on Windows 10 (1803+) and 11, x64, from an unsigned per-user installer (`Reviewer_<version>_x64-setup.exe`; no admin rights needed, and WebView2 is downloaded if it's missing). It behaves as on macOS, with these differences.
+
+- Install what it shells out to: `winget install --id Git.Git` and, unless you use a personal access token, `winget install --id GitHub.cli` followed by `gh auth login`. A token is kept in Windows Credential Manager.
+- The build isn't code-signed. SmartScreen shows "Windows protected your PC": choose "More info", then "Run anyway". Smart App Control (Windows 11) can block unsigned apps outright, so use a machine where it's off.
+- The data folder is `%LOCALAPPDATA%\dev.elph.reviewer`.
+- Updates are manual on Windows for now: install a newer setup over the old one (new versions are on the project's GitHub releases page). The in-app update check says it isn't available.
+- Editors: VS Code and Cursor. Terminals: Windows Terminal, PowerShell 7, Windows PowerShell and Command Prompt.
+- To build the installer yourself: `npx tauri build --bundles nsis` (the CI workflow's manual `installer` job does the same). To check MCP over stdio against the built app: `node scripts/mcp-smoke.mjs target/release/reviewer.exe`.
 
 ## Releasing
 
