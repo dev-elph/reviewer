@@ -5,7 +5,9 @@
 //! identifier Reviewer would start empty, so before anything opens them, [`move_folders`] gives
 //! the old folders their new names. The token moves when it's first read (see `github_token`).
 //!
-//! This stays for good: an update can come from any version, however old.
+//! Temporary: the plan is to remove the move, here and in `github_token`, around March 2027, three
+//! months after 0.1.7 brought it. From then on, a copy older than 0.1.7 that updates starts empty,
+//! with its data left under the old identifier.
 
 use std::fs;
 use std::io;
