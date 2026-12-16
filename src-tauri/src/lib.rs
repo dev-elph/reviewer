@@ -75,6 +75,10 @@ pub fn run() {
                 })
             });
             app.manage(AppState::new(data_dir));
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                disable_browser_accelerators(&window);
+            }
 
             // Capturing the shell PATH and opening the database takes a moment; start it now, off
             // the main thread, so the first command finds the core ready.
@@ -196,4 +200,33 @@ pub fn run() {
         ])
         .run(context)
         .expect("error while running Reviewer");
+}
+
+/// Browser shortcuts (Ctrl+R reload, F5, Ctrl+P print, Ctrl+F find bar, Ctrl+J, ...) must not reach
+/// WebView2; editing keys (Ctrl+C/V/X/Z/A) still work and the page still receives every key.
+/// Tauri doesn't expose the setting, so it goes through the platform webview. A WebView2 without
+/// `ICoreWebView2Settings3` keeps its defaults (no test reaches this: it needs a live webview).
+#[cfg(windows)]
+fn disable_browser_accelerators(window: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    let result = window.with_webview(|webview| {
+        // SAFETY: COM calls on the controller Tauri hands over, made on the webview's own thread
+        // (`with_webview` runs the closure there); the interfaces are reference-counted wrappers.
+        let applied = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.Settings())
+                .and_then(|settings| settings.cast::<ICoreWebView2Settings3>())
+                .and_then(|settings| settings.SetAreBrowserAcceleratorKeysEnabled(false))
+        };
+        if let Err(error) = applied {
+            eprintln!("Couldn't switch WebView2's browser shortcuts off: {error}");
+        }
+    });
+    if let Err(error) = result {
+        eprintln!("Couldn't reach the webview to switch its browser shortcuts off: {error}");
+    }
 }
