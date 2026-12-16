@@ -72,12 +72,12 @@ impl Core {
 
         let previous_diff = self.revision_diff(repository_id, &previous)?;
         let next_diff = self.revision_diff(repository_id, &next)?;
+        let repository = self.repository(repository_id)?;
+        let repo = self.open_git_repo_of(&repository)?;
         // How the head's lines moved, to place blocks of the previous revision in the new one.
         let heads = if previous.head == next.head {
             None
         } else {
-            let repository = self.repository(repository_id)?;
-            let repo = self.open_git_repo_of(&repository)?;
             Some(
                 repo.diff(&previous.head, &next.head, |_| false)
                     .map_err(|error| git_store_failure(&repository, error))?,
@@ -85,9 +85,10 @@ impl Core {
         };
         let (applied, reopened) =
             self.review_records(repository_id, number, &[&previous_diff, &next_diff])?;
+        let lines = review_state::HeadLines::of(repo);
         let recheck = if from.number == to.number {
             // Nothing moves: the reopened blocks stay as they are.
-            review_state::recheck(&next_diff, &next_diff, None, &applied, &reopened)
+            review_state::recheck(&next_diff, &next_diff, None, &applied, &reopened, &lines)
         } else {
             review_state::recheck(
                 &previous_diff,
@@ -95,6 +96,7 @@ impl Core {
                 heads.as_ref(),
                 &applied,
                 &reopened,
+                &lines,
             )
         };
 

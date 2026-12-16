@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A reopened change no longer shows lines as removed that are still right there. When the base takes over a part of a change you viewed (the PR below in the stack gets the same import or function), only what really changed since you viewed it shows, and a change with nothing else new stays viewed.
+
 ## 0.1.7 — 2026-12-16
 
 ### Changed
