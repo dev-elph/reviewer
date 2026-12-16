@@ -145,10 +145,11 @@ impl Repo {
     pub fn remove_managed_worktree(&self, path: &Path) -> Result<()> {
         match self.managed_worktree(path)? {
             Some(worktree) => {
-                let mut args: Vec<OsString> = ["worktree", "remove", "--force", "--"]
-                    .iter()
-                    .map(OsString::from)
-                    .collect();
+                let mut args: Vec<OsString> =
+                    ["-c", LONG_PATHS, "worktree", "remove", "--force", "--"]
+                        .iter()
+                        .map(OsString::from)
+                        .collect();
                 args.push(worktree.path.into_os_string());
                 self.git().run(self.git_dir(), &args, None).map(drop)
             }
