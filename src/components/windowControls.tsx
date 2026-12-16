@@ -24,10 +24,20 @@ export const MAXIMIZE_BUTTON_ID = "window-maximize";
 
 /** Glyphs of the "Segoe Fluent Icons" font (Windows 11), the same code points as
  * "Segoe MDL2 Assets" (Windows 10). */
-const MINIMIZE_GLYPH = "";
-const MAXIMIZE_GLYPH = "";
-const RESTORE_GLYPH = "";
-const CLOSE_GLYPH = "";
+const MINIMIZE_GLYPH = "\uE921";
+const MAXIMIZE_GLYPH = "\uE922";
+const RESTORE_GLYPH = "\uE923";
+const CLOSE_GLYPH = "\uE8BB";
+
+/**
+ * Whether a press landed on the window controls. Panels that close on a press outside them (the
+ * Drafts panel over the content, the viewer's panel over the code) ignore these: minimizing or
+ * closing the window isn't a press in the page. Menus and click popovers still close, as Windows'
+ * own do when a caption button is pressed (they also close as the window loses focus or resizes).
+ */
+export function isWindowControl(target: EventTarget | null): boolean {
+  return Boolean((target as Element | null)?.closest?.("[data-window-controls]"));
+}
 
 /** The middle button: maximize, or restore while the window is maximized. */
 export function maximizeButton(maximized: boolean): { label: string; glyph: string } {
@@ -50,9 +60,18 @@ export function WindowControls() {
         () => {},
       );
     void readMaximized();
-    // Maximizing, restoring and snapping all resize the window.
+    // Maximizing, restoring and snapping all resize the window. A live resize sends a stream of
+    // events: one read per frame is enough.
+    let frame: number | null = null;
+    const onResized = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        void readMaximized();
+      });
+    };
     const listeners = [
-      appWindow.onResized(() => void readMaximized()),
+      appWindow.onResized(onResized),
       appWindow.onFocusChanged(({ payload }) => live && setFocused(payload)),
       // The Snap Layouts overlay is placed in physical pixels from the button's place in the
       // page, which it measures again on `resize`. Moving to a screen with another scale keeps
@@ -61,6 +80,7 @@ export function WindowControls() {
     ];
     return () => {
       live = false;
+      if (frame !== null) cancelAnimationFrame(frame);
       for (const listener of listeners) {
         void listener.then(
           (unlisten) => unlisten(),
@@ -72,7 +92,7 @@ export function WindowControls() {
 
   const middle = maximizeButton(maximized);
   return (
-    <div className="window-controls" data-inactive={focused ? undefined : ""}>
+    <div className="window-controls" data-window-controls data-inactive={focused ? undefined : ""}>
       <WindowControl
         label="Minimize"
         glyph={MINIMIZE_GLYPH}

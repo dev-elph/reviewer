@@ -2,7 +2,8 @@
 export const IS_MAC: boolean =
   typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
-/** One window control's width on Windows (`windowControls.tsx`): Windows 11's caption buttons. */
+/** One window control's width on Windows (`windowControls.tsx`): Windows 11's caption buttons.
+ * The CSS takes it from `--window-controls-width` (`.window-control` in `index.css`). */
 export const WINDOW_CONTROL_WIDTH = 46;
 
 /**

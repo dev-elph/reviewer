@@ -24,6 +24,7 @@ import {
 } from "./store";
 import { isCommandShift } from "../../lib/keys";
 import { THIS_COMPUTER } from "../../lib/platformCopy";
+import { isWindowControl } from "../windowControls";
 
 interface PrKey {
   repositoryId: RepositoryId;
@@ -99,6 +100,8 @@ function DraftsPanel({
       if (panel.current?.contains(target) || target?.closest?.("[data-drafts-toggle]")) return;
       // Menus, dialogs and tooltips live in portals: a press there isn't "outside".
       if (target?.closest?.("[role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox']")) return;
+      // Nor is minimizing or closing the window (Windows' window controls).
+      if (isWindowControl(target)) return;
       closeDraftsPanel();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
