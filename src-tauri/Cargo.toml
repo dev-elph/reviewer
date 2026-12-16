@@ -21,6 +21,8 @@ serde_json.workspace = true
 # `protocol-asset`: attachment files reach the webview as `asset:` URLs (scoped in tauri.conf.json).
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
+# Links in the default browser and folders in Finder / File Explorer (`src/commands.rs`).
+tauri-plugin-opener = "2"
 reviewer-github.workspace = true
 # Updates from GitHub releases (`src/updates.rs`).
 tauri-plugin-updater = "2"
@@ -33,6 +35,9 @@ security-framework = "3"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+# A second launch brings the first window to the front instead of opening a second core (macOS
+# does this itself: LaunchServices runs one copy of an app).
+tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 tempfile.workspace = true

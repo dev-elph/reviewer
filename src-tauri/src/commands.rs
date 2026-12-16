@@ -31,6 +31,7 @@ use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::editors::{self, Editors};
 use crate::github_token::{self, AccessStatus};
@@ -153,9 +154,9 @@ pub async fn list_editors() -> Result<Editors, ErrorMessage> {
         .map_err(|error| ErrorMessage::new("internal", error.to_string()))
 }
 
-/// Opens the repository's main clone (or, failing that, its first worktree) in Finder, a
-/// terminal or an editor: `choice` is an id from [`list_terminals`] or [`list_editors`], or
-/// `None` for the automatic choice.
+/// Opens the repository's main clone (or, failing that, its first worktree) in Finder (File
+/// Explorer on Windows), a terminal or an editor: `choice` is an id from [`list_terminals`] or
+/// [`list_editors`], or `None` for the automatic choice.
 /// Takes a repository id rather than a path, so the UI can only open registered repositories;
 /// `folder` picks one of its worktrees and must be one of them.
 #[tauri::command]
@@ -166,7 +167,7 @@ pub async fn open_repository(
     choice: Option<String>,
     folder: Option<String>,
 ) -> Result<(), ErrorMessage> {
-    let repository = with_core(app, move |core| core.repository(id)).await?;
+    let repository = with_core(app.clone(), move |core| core.repository(id)).await?;
     let folder = match folder {
         Some(wanted) => repository
             .folders
@@ -190,16 +191,16 @@ pub async fn open_repository(
         )
     })?;
     tauri::async_runtime::spawn_blocking(move || match target {
-        OpenTarget::Finder => std::process::Command::new("/usr/bin/open")
-            .arg(&folder)
-            .status()
-            .map_err(|error| error.to_string())
-            .and_then(|status| {
-                status
-                    .success()
-                    .then_some(())
-                    .ok_or_else(|| format!("Finder couldn't open {folder}."))
-            }),
+        OpenTarget::Finder => app.opener().open_path(&folder, None::<&str>).map_err(|_| {
+            // The folder was moved or deleted since it was registered (no test reaches this);
+            // Windows calls its file manager File Explorer.
+            let file_manager = if cfg!(windows) {
+                "File Explorer"
+            } else {
+                "Finder"
+            };
+            format!("{file_manager} couldn't open {folder}.")
+        }),
         OpenTarget::Terminal => terminals::open(&folder, choice.as_deref()).map(|_| ()),
         OpenTarget::Editor => editors::open(&folder, choice.as_deref()).map(|_| ()),
     })
@@ -418,25 +419,19 @@ pub async fn conversation(
 /// Opens a link from the conversation in the default browser (http and https only), so the
 /// webview never navigates away from the app.
 #[tauri::command]
-pub async fn open_url(url: String) -> Result<(), ErrorMessage> {
+pub async fn open_url(app: AppHandle, url: String) -> Result<(), ErrorMessage> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(ErrorMessage::new(
             "invalid_url",
             "Only web links can be opened.".to_string(),
         ));
     }
+    // Off the async runtime: the opener waits for `/usr/bin/open` (macOS) or the Windows shell to
+    // hand the link over.
     tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new("/usr/bin/open")
-            .arg(&url)
-            .status()
-            .map_err(|error| error.to_string())
-            .and_then(|status| {
-                if status.success() {
-                    Ok(())
-                } else {
-                    Err("The browser didn't open the link.".to_string())
-                }
-            })
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|_| "The browser didn't open the link.".to_string())
     })
     .await
     .map_err(|error| ErrorMessage::new("internal", error.to_string()))?

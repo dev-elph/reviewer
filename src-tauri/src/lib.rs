@@ -2,15 +2,21 @@
 //! with the app's Application Support directory, and exposes core methods as Tauri commands.
 //! No business logic lives here (see `reviewer-core`).
 
+// The desktop integration (finding and launching apps, the PATH) is per platform: Windows builds
+// use the siblings in `src/windows/`, with the same public API.
+#[cfg_attr(windows, path = "windows/apps.rs")]
 mod apps;
 mod commands;
+#[cfg_attr(windows, path = "windows/editors.rs")]
 mod editors;
 mod github_token;
 mod identity;
 mod mcp;
+#[cfg_attr(windows, path = "windows/shell_path.rs")]
 mod shell_path;
 mod state;
 mod sync;
+#[cfg_attr(windows, path = "windows/terminals.rs")]
 mod terminals;
 mod updates;
 
@@ -30,7 +36,26 @@ pub fn run() {
     let context = tauri::generate_context!();
     // Before Tauri opens the window, and with it WebKit's folder.
     let moved = identity::move_folders(&context.config().identifier);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOS runs one copy of an app by itself; on Windows a second launch (the shortcut clicked
+    // twice) would open a second core on the same database. It brings the first window forward
+    // and exits instead. First in the chain, before any other plugin starts.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    builder
+        // Links in the default browser, folders in Finder / File Explorer (`commands.rs`). Without
+        // its click handler for `<a target="_blank">`: every link goes through `open_url`, and the
+        // webview has no permission for the plugin's own commands.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         // Checks and installs updates from GitHub releases (see `updates`).
         .plugin(tauri_plugin_updater::Builder::new().build())
