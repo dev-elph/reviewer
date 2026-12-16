@@ -117,6 +117,7 @@ impl Git {
             cmd.env(key, value);
         }
         cmd.arg("-C").arg(dir).arg("--no-pager");
+        crate::process::hide_console_window(&mut cmd);
         cmd
     }
 

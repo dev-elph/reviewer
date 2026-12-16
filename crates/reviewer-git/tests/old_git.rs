@@ -1,3 +1,5 @@
+#![cfg(unix)]
+// Windows: the stand-in git is a shell script; phase 2 replaces it with a Rust test binary.
 //! An older git (Apple's 2.39 on macOS 14 and 15): no `git --attr-source` (2.42) and no
 //! `check-attr --source` (2.40). Diffs and noise detection still work, reading attributes from
 //! the clone's checkout instead of the commit.

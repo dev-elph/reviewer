@@ -36,6 +36,7 @@ mod error;
 mod grep;
 mod noise;
 mod oid;
+mod process;
 mod repo;
 mod since;
 mod tree;
@@ -58,6 +59,7 @@ pub use noise::{
     DEFAULT_NOISE_PATTERNS, NoiseAttributes, NoiseReason, NoiseRules, glob_match, is_migration,
 };
 pub use oid::Oid;
+pub use process::{find_program, hide_console_window};
 pub use repo::{Repo, ReviewerStorage, Revision, refs};
 pub use since::{SinceChange, SinceLine, nothing_to_reread, since_viewed};
 pub use tree::TreeBlob;

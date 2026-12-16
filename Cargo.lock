@@ -3822,6 +3822,7 @@ dependencies = [
 name = "reviewer-git"
 version = "0.1.7"
 dependencies = [
+ "dunce",
  "gix",
  "hex",
  "reviewer-testkit",
