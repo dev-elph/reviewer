@@ -6,16 +6,25 @@ use std::process::Command;
 
 /// The first match for `program` over the directories of `search_path` (empty entries skipped).
 ///
-/// Unix: a file with an executable bit. Windows: the exact name if it is a file, then the name
-/// plus each `PATHEXT` extension in order (so `.cmd` shims from Scoop or npm are found).
+/// Unix: a file with an executable bit. Windows: a name without an extension is tried only as
+/// `name<ext>` for each `PATHEXT` extension in order, never bare (npm and Scoop leave an
+/// extensionless sh shim next to `gh.cmd`, which `CreateProcess` cannot run); a name that already
+/// ends in a `PATHEXT` extension is looked up as given.
 pub fn find_program(search_path: &OsStr, program: &str) -> Option<PathBuf> {
+    let extensions = extensions();
     std::env::split_paths(search_path)
         .filter(|dir| !dir.as_os_str().is_empty())
-        .find_map(|dir| find_in(&dir, program))
+        .find_map(|dir| find_in(&dir, program, &extensions))
+}
+
+// Unused on Unix (the executable bit decides); kept so both platforms share one call shape.
+#[cfg(unix)]
+fn extensions() -> Vec<String> {
+    Vec::new()
 }
 
 #[cfg(unix)]
-fn find_in(dir: &Path, program: &str) -> Option<PathBuf> {
+fn find_in(dir: &Path, program: &str, _extensions: &[String]) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let candidate = dir.join(program);
     let meta = std::fs::metadata(&candidate).ok()?;
@@ -24,20 +33,30 @@ fn find_in(dir: &Path, program: &str) -> Option<PathBuf> {
 
 // Windows has no executable bit; the extension list in PATHEXT decides what is a program.
 #[cfg(windows)]
-fn find_in(dir: &Path, program: &str) -> Option<PathBuf> {
-    let exact = dir.join(program);
-    if exact.is_file() {
-        return Some(exact);
-    }
+fn extensions() -> Vec<String> {
     let pathext = std::env::var_os("PATHEXT")
         .map(|v| v.to_string_lossy().into_owned())
-        .filter(|v| !v.is_empty())
+        .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_owned());
     pathext
         .split(';')
+        .map(str::trim)
         .filter(|ext| !ext.is_empty())
         // Lower-cased: PATHEXT is upper-case by convention, the file system is case-insensitive.
-        .map(|ext| dir.join(format!("{program}{}", ext.to_lowercase())))
+        .map(str::to_lowercase)
+        .collect()
+}
+
+#[cfg(windows)]
+fn find_in(dir: &Path, program: &str, extensions: &[String]) -> Option<PathBuf> {
+    let lower = program.to_lowercase();
+    if extensions.iter().any(|ext| lower.ends_with(ext.as_str())) {
+        let exact = dir.join(program);
+        return exact.is_file().then_some(exact);
+    }
+    extensions
+        .iter()
+        .map(|ext| dir.join(format!("{program}{ext}")))
         .find(|candidate| candidate.is_file())
 }
 
@@ -119,6 +138,32 @@ mod tests {
         assert_eq!(
             find_program(dir.as_os_str(), "gh"),
             Some(dir.join("gh.cmd"))
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_extensionless_shim_is_skipped() {
+        let dir = scratch("extless");
+        make_program(&dir, "tool", 0);
+        assert_eq!(find_program(dir.as_os_str(), "tool"), None);
+        make_program(&dir, "tool.exe", 0);
+        assert_eq!(
+            find_program(dir.as_os_str(), "tool"),
+            Some(dir.join("tool.exe"))
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_name_with_an_extension_is_used_as_given() {
+        let dir = scratch("given");
+        make_program(&dir, "tool.exe", 0);
+        assert_eq!(
+            find_program(dir.as_os_str(), "tool.exe"),
+            Some(dir.join("tool.exe"))
         );
         fs::remove_dir_all(&dir).unwrap();
     }
