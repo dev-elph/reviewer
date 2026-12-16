@@ -655,7 +655,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       <div class="cta">
         <a class="btn primary" href="https://github.com/dev-elph/reviewer/releases/latest/download/Reviewer.dmg">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-          <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.6</span></small></span>
+          <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.7</span></small></span>
         </a>
       </div>
       <p class="dl-note">macOS 11 or later, with git. <a href="#requirements">See what it needs</a></p>
@@ -1006,7 +1006,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     <div class="cta" style="margin-top:32px; justify-content:center">
       <a class="btn primary" href="https://github.com/dev-elph/reviewer/releases/latest/download/Reviewer.dmg">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-        <span class="dl-text"><span>Download Reviewer.dmg</span><small>Version <span data-version>0.1.6</span></small></span>
+        <span class="dl-text"><span>Download Reviewer.dmg</span><small>Version <span data-version>0.1.7</span></small></span>
       </a>
     </div>
   </div>
@@ -1021,8 +1021,13 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   </div>
   <div class="cl-body">
 <!-- changelog:start -->
+<section class="cl-version" id="v0.1.7">
+<h3>0.1.7 <span class="cl-latest">Latest</span> <span class="cl-date">16 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="changed">Changed</h4>
+<ul><li>Reviewer lives at <a href="https://github.com/dev-elph/reviewer">github.com/dev-elph/reviewer</a> and <a href="https://reviewer.elph.dev">reviewer.elph.dev</a> now, and its identifier on your Mac is <code>dev.elph.reviewer</code>. Your reviews, drafts and settings move along on the first start. If you use a GitHub token, macOS may ask once to let Reviewer read it from the Keychain, and if your clones are in Desktop, Documents or Downloads, to let it into that folder again.</li></ul>
+</section>
 <section class="cl-version" id="v0.1.6">
-<h3>0.1.6 <span class="cl-latest">Latest</span> <span class="cl-date">13 December 2026</span></h3>
+<h3>0.1.6 <span class="cl-date">13 December 2026</span></h3>
 <h4 class="cl-kind" data-kind="added">Added</h4>
 <ul><li><b>Add to pending review</b> (⌘⇧↵ in the review dialog) sends your comments and queued replies to GitHub as your pending review, without submitting it: only you see them there, next to the ones a tool working as you adds. Your pending review shows in the PR's threads, its comments can be edited and deleted, and it moves to the revision you're on.</li><li><b>Coding agents over MCP</b>: turn it on in Settings › MCP and Claude Code, Codex or another agent sees the PR you have open (the lines you focused, the pinned commits) and can leave drafts, replies and reactions in your review. Nothing it does reaches GitHub; you read and publish. One line connects it, ready to copy in Settings.</li></ul>
 <h4 class="cl-kind" data-kind="changed">Changed</h4>
