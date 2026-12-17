@@ -411,6 +411,8 @@ export interface FollowedPr {
   drafts: number;
   /** Drafts waiting for triage after a revision move ("Resume triage (N)"). */
   draftsNeedingTriage: number;
+  /** Private notes on the PR: unfollowing it deletes them. */
+  notes: number;
   /** Merged or closed with unpublished drafts: warn in the list and the PR header. */
   unpublishedDraftsWarning: boolean;
   /** Where it stands with its reviewers; null until a sync reads it. */
@@ -451,6 +453,8 @@ export interface ReviewData {
   /** Blocks that reopened when the review moved to another revision. */
   reopened: number;
   drafts: number;
+  /** Private notes, yours and the agents'. */
+  notes: number;
   /** Queued replies, resolve actions and comments. */
   outbox: number;
 }
@@ -895,6 +899,63 @@ export interface PullRequestDrafts {
   pinnedHeadOid: string;
   /** File order, file-level drafts first, then by line. */
   drafts: Draft[];
+}
+
+// ─── Notes (mirror reviewer-core `notes`) ───────────────────────────────────
+
+/** A note to write on a followed PR's pinned revision. */
+export interface NewNote {
+  /** The file's `DiffFile.path`. */
+  path: string;
+  target: DraftTarget;
+  /** Markdown. */
+  body: string;
+}
+
+/** A private note on a followed PR's code: never published. */
+export interface Note {
+  id: number;
+  repositoryId: RepositoryId;
+  number: number;
+  /** The file's path in the diff. */
+  path: string;
+  /** Null for a note on the whole file. */
+  side: DiffSide | null;
+  startLine: number | null;
+  endLine: number | null;
+  /** The lines it is on, as they read there. */
+  quote: string[];
+  /** The head commit its lines are numbered on. */
+  headOid: string;
+  /** On the pinned revision. False when the review moved and its lines weren't found. */
+  placed: boolean;
+  /** A move found its lines changed and put it at the likeliest place. */
+  approximate: boolean;
+  /** Oldest first; never empty. */
+  entries: NoteEntry[];
+  createdAt: string;
+}
+
+export interface NoteEntry {
+  id: number;
+  /** `agent`: a coding agent, over MCP. */
+  author: "you" | "agent";
+  /** Markdown. */
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One followed PR's notes, for the drafts panel. */
+export interface PullRequestNotes {
+  repositoryId: RepositoryId;
+  /** `owner/repo`. */
+  repository: string;
+  number: number;
+  title: string;
+  state: PrState;
+  /** File order, notes on whole files first, then by line. */
+  notes: Note[];
 }
 
 // ─── Draft triage (mirror reviewer-core `drafts::triage`, ticket 16) ────────
@@ -1976,6 +2037,24 @@ export const core = {
     call<Draft[]>("pull_request_drafts", { repositoryId, number }),
   /** Every draft on every followed PR, grouped by PR. */
   listDrafts: () => call<PullRequestDrafts[]>("list_drafts"),
+  /** Writes a private note on a followed PR's pinned revision. Works offline. */
+  createNote: (repositoryId: RepositoryId, number: number, note: NewNote) =>
+    call<Note>("create_note", { repositoryId, number, note }),
+  /** Replies in a note; returns the note. */
+  replyToNote: (id: number, body: string) => call<Note>("reply_to_note", { id, body }),
+  /** Changes what you wrote in a note; returns the note. */
+  updateNoteEntry: (id: number, body: string) => call<Note>("update_note_entry", { id, body }),
+  /** Deletes an entry of a note; returns what's left, null when that was its last entry. */
+  deleteNoteEntry: (id: number) => call<Note | null>("delete_note_entry", { id }),
+  /** A followed PR's private notes, in file and line order. */
+  pullRequestNotes: (repositoryId: RepositoryId, number: number) =>
+    call<Note[]>("pull_request_notes", { repositoryId, number }),
+  /** Every note on every followed PR, grouped by PR. */
+  listNotes: () => call<PullRequestNotes[]>("list_notes"),
+  /** Takes an entry out of its note as a draft on the same lines. */
+  noteEntryToDraft: (id: number) => call<Draft>("note_entry_to_draft", { id }),
+  /** Keeps a draft as a private note on the same lines instead of publishing it. */
+  draftToNote: (id: number) => call<Note>("draft_to_note", { id }),
   /** A followed PR's drafts waiting for triage after a revision move (works offline). */
   draftTriage: (repositoryId: RepositoryId, number: number) =>
     call<DraftTriage>("draft_triage", { repositoryId, number }),
@@ -2182,7 +2261,7 @@ export function onUpdateProgress(handler: (progress: UpdateProgress) => void): P
   return listen<UpdateProgress>("update-progress", (event) => handler(event.payload));
 }
 
-/** Called when an agent changed drafts, queued replies or reactions. Resolves to an
+/** Called when an agent changed drafts, notes, queued replies or reactions. Resolves to an
  * unsubscribe. */
 export function onMcpChange(handler: (change: { tool: string }) => void): Promise<UnlistenFn> {
   return listen<{ tool: string }>("mcp-changed", (event) => handler(event.payload));

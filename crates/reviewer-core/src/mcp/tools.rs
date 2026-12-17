@@ -10,6 +10,7 @@ use crate::Core;
 use crate::drafts::{DiffSide, Draft, DraftId, DraftTarget, NewDraft};
 use crate::error::{CoreError, ErrorMessage};
 use crate::follow::{FollowedPr, PrState, RevisionInfo};
+use crate::notes::{NewNote, Note, NoteAuthor, NoteEntryId, NoteId};
 use crate::outbox::{NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind};
 use crate::reactions::Reaction;
 use crate::registry::Repository;
@@ -41,6 +42,11 @@ impl Core {
             Tool::UpdateQueuedReply => self.tool_update_queued_reply(&args),
             Tool::QueueReaction => self.tool_queue_reaction(&args),
             Tool::DeleteQueuedItem => self.tool_delete_queued_item(&args),
+            Tool::ListNotes => self.tool_list_notes(&args),
+            Tool::CreateNote => self.tool_create_note(&args),
+            Tool::ReplyToNote => self.tool_reply_to_note(&args),
+            Tool::UpdateNote => self.tool_update_note(&args),
+            Tool::DeleteNote => self.tool_delete_note(&args),
         };
         match outcome {
             Ok(value) => ToolResult::json(&value),
@@ -103,6 +109,7 @@ impl Core {
                 "pinned_head": followed.pinned_revision.head_oid,
                 "new_revision_available": followed.has_new_revision,
                 "drafts": followed.drafts,
+                "notes": followed.notes,
                 "outbox_items": queued,
             }));
         }
@@ -141,6 +148,7 @@ impl Core {
             ),
             "drafts": followed.drafts,
             "drafts_needing_triage": followed.drafts_needing_triage,
+            "notes": followed.notes,
         });
         if followed.has_new_revision {
             pr["latest_revision"] = revision(number, &followed.latest);
@@ -230,28 +238,7 @@ impl Core {
         let (repository, followed) = self.named_pr(args)?;
         let path = args.string("path")?.to_owned();
         let body = args.string("body")?.to_owned();
-        let side = match args.optional_string("side")? {
-            None => None,
-            Some(side) if side.eq_ignore_ascii_case("RIGHT") => Some(DiffSide::Right),
-            Some(side) if side.eq_ignore_ascii_case("LEFT") => Some(DiffSide::Left),
-            Some(other) => return Err(format!("side is RIGHT or LEFT, not {other}.")),
-        };
-        let start = args.optional_line("start_line")?;
-        let end = args.optional_line("end_line")?;
-        let target = match lines(start, end) {
-            (Some(start), Some(end)) if start > end => {
-                return Err(format!("start_line {start} is after end_line {end}."));
-            }
-            (Some(start), Some(end)) => DraftTarget::Lines {
-                side: side.unwrap_or(DiffSide::Right),
-                start,
-                end,
-            },
-            _ if side.is_some() => {
-                return Err("Give end_line (and start_line for several lines) with side, or leave all three out for a comment on the whole file.".to_owned());
-            }
-            _ => DraftTarget::File,
-        };
+        let target = args.target()?;
         let created = self
             .create_draft(
                 repository.id,
@@ -360,6 +347,56 @@ impl Core {
         }
         self.delete_outbox_item(id).map_err(core_error)?;
         Ok(json!({ "deleted_item_id": id.0 }))
+    }
+
+    fn tool_list_notes(&self, args: &Args) -> Outcome {
+        let (repository, followed) = self.named_pr(args)?;
+        let notes = self
+            .pull_request_notes(repository.id, followed.number)
+            .map_err(core_error)?;
+        Ok(json!({
+            "pinned_head": followed.pinned_revision.head_oid,
+            "notes": notes.iter().map(note).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn tool_create_note(&self, args: &Args) -> Outcome {
+        let (repository, followed) = self.named_pr(args)?;
+        let new = NewNote {
+            path: args.string("path")?.to_owned(),
+            body: args.string("body")?.to_owned(),
+            target: args.target()?,
+        };
+        let created = self
+            .create_note(repository.id, followed.number, &new, NoteAuthor::Agent)
+            .map_err(core_error)?;
+        Ok(json!({ "note": note(&created) }))
+    }
+
+    fn tool_reply_to_note(&self, args: &Args) -> Outcome {
+        let id = NoteId(args.id("note_id")?);
+        let replied = self
+            .reply_to_note(id, args.string("body")?, NoteAuthor::Agent)
+            .map_err(core_error)?;
+        Ok(json!({ "note": note(&replied) }))
+    }
+
+    fn tool_update_note(&self, args: &Args) -> Outcome {
+        let id = NoteEntryId(args.id("entry_id")?);
+        let updated = self
+            .update_note_entry(id, args.string("body")?, NoteAuthor::Agent)
+            .map_err(core_error)?;
+        Ok(json!({ "note": note(&updated) }))
+    }
+
+    fn tool_delete_note(&self, args: &Args) -> Outcome {
+        let id = NoteEntryId(args.id("entry_id")?);
+        let (_, entry) = self.note_entry(id).map_err(core_error)?;
+        if entry.author != NoteAuthor::Agent {
+            return Err("The user wrote that: only they can delete it.".to_owned());
+        }
+        let left = self.delete_note_entry(id).map_err(core_error)?;
+        Ok(json!({ "deleted_entry_id": id.0, "note": left.as_ref().map(note) }))
     }
 }
 
@@ -499,6 +536,29 @@ fn draft(draft: &Draft) -> Value {
     value
 }
 
+fn note(note: &Note) -> Value {
+    let mut value = json!({
+        "id": note.id.0,
+        "path": note.path,
+        "side": note.side,
+        "start_line": note.start_line,
+        "end_line": note.end_line,
+        "head": note.head_oid,
+        "entries": note.entries.iter().map(|entry| json!({
+            "id": entry.id.0,
+            "author": match entry.author {
+                NoteAuthor::You => "user",
+                NoteAuthor::Agent => "agent",
+            },
+            "body": entry.body,
+            "created_at": entry.created_at,
+        })).collect::<Vec<_>>(),
+    });
+    flag(&mut value, "not_placed", !note.placed);
+    flag(&mut value, "moved", note.approximate);
+    value
+}
+
 fn outbox_item(item: &OutboxItem) -> Value {
     let mut object = Map::new();
     let mut put = |key: &str, field: Value| {
@@ -606,6 +666,30 @@ impl Args<'_> {
                 .and_then(|line| u32::try_from(line).ok())
                 .map(Some)
                 .ok_or_else(|| format!("{key} must be a line number (1 or more).")),
+        }
+    }
+
+    /// The lines (or whole file) `side`, `start_line` and `end_line` name.
+    fn target(&self) -> std::result::Result<DraftTarget, String> {
+        let side = match self.optional_string("side")? {
+            None => None,
+            Some(side) if side.eq_ignore_ascii_case("RIGHT") => Some(DiffSide::Right),
+            Some(side) if side.eq_ignore_ascii_case("LEFT") => Some(DiffSide::Left),
+            Some(other) => return Err(format!("side is RIGHT or LEFT, not {other}.")),
+        };
+        let start = self.optional_line("start_line")?;
+        let end = self.optional_line("end_line")?;
+        match lines(start, end) {
+            (Some(start), Some(end)) if start > end => {
+                Err(format!("start_line {start} is after end_line {end}."))
+            }
+            (Some(start), Some(end)) => Ok(DraftTarget::Lines {
+                side: side.unwrap_or(DiffSide::Right),
+                start,
+                end,
+            }),
+            _ if side.is_some() => Err("Give end_line (and start_line for several lines) with side, or leave all three out for a comment on the whole file.".to_owned()),
+            _ => Ok(DraftTarget::File),
         }
     }
 

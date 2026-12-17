@@ -16,6 +16,8 @@
  *   reopening a cancelled box on the same lines brings its text back.
  * - **Drafts** show inline unless "Show drafts" (a global preference) is off. Saved changes show
  *   at once and are replaced by the core's list when it reloads.
+ * - **Notes** (stories 256–262) are written in the same box ("Save note", `⌥⌘↵`) and show inline
+ *   unless "Private notes" is off; their cards change them on their own (`../notes/`).
  */
 import {
   useCallback,
@@ -26,23 +28,37 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
-import type { DiffFile, DiffLineKind, DiffView, Draft, RepositoryId } from "../../lib/core";
+import type {
+  DiffFile,
+  DiffLineKind,
+  DiffView,
+  Draft,
+  Note,
+  RepositoryId,
+} from "../../lib/core";
+import type { NoteBox } from "../notes/NoteCard";
+import { noteActions } from "../notes/store";
 import type { StreamHandle } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
 import { itemsByPath } from "../diff/placement";
 import { usePreference } from "../diff/preferences";
-import { inOneHunk, newLines, withDrafts, type ComposerState } from "./layout";
+import { inOneHunk, newLines, withDrafts, type CommentItem, type ComposerState } from "./layout";
 import { useMovePick } from "../triage/store";
 import { draftActions, type DraftReveal } from "./store";
 
 /** "Show drafts": a global view preference, remembered on this Mac. */
 export const SHOW_DRAFTS = "viewer.showDrafts";
 
-/** What the host passes the diff viewer about the PR's drafts. */
+/** "Private notes": the same, for notes. */
+export const SHOW_NOTES = "viewer.showNotes";
+
+/** What the host passes the diff viewer about the PR's drafts and notes. */
 export interface DraftsSource {
   /** The PR's drafts; null until loaded. */
   drafts: Draft[] | null;
-  /** A draft to scroll to (from the drafts panel). */
+  /** The PR's private notes; null until loaded. */
+  notes: Note[] | null;
+  /** A draft or note to scroll to (from the drafts panel). */
   reveal: DraftReveal | null;
   onRevealed: () => void;
 }
@@ -63,10 +79,15 @@ export interface RowComments {
   selection: LineRange | null;
   /** The draft being edited inline. */
   editing: number | null;
-  /** A draft briefly highlighted after jumping to it. */
-  flash: number | null;
+  /** A draft or note briefly highlighted after jumping to it. */
+  flash: Pick<DraftReveal, "kind" | "id"> | null;
   /** Per item of the stream: its file's drafts (for the header's count). */
   fileDrafts: number[];
+  /** Per item of the stream: its file's notes, when they show inline. */
+  fileNotes: number[];
+  /** The box open in a note. */
+  noteBox: NoteBox | null;
+  onNoteBox: (box: NoteBox | null) => void;
   /** Unsaved text per box, outside the (virtualized) rows. */
   texts: Map<string, string>;
   onNumberDown: (row: LineRow, event: ReactMouseEvent, plus: boolean) => void;
@@ -75,6 +96,8 @@ export interface RowComments {
   onComment: (row: LineRow) => void;
   onFileComment: (file: number) => void;
   onSave: (composer: ComposerState, body: string) => Promise<void>;
+  /** Keeps the box's text as a private note instead of a draft. */
+  onSaveNote: (composer: ComposerState, body: string) => Promise<void>;
   onCancel: () => void;
   onEdit: (id: number | null) => void;
   onUpdate: (id: number, body: string) => Promise<void>;
@@ -204,10 +227,12 @@ export function useComments({
 }): { model: StreamModel; comments: RowComments | null } {
   const enabled = number !== null && source !== undefined;
   const [showDrafts] = usePreference(SHOW_DRAFTS, true);
+  const [showNotes, setShowNotes] = usePreference(SHOW_NOTES, true);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [composer, setComposer] = useState<ComposerState | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
-  const [flash, setFlash] = useState<number | null>(null);
+  const [noteBox, setNoteBox] = useState<NoteBox | null>(null);
+  const [flash, setFlash] = useState<RowComments["flash"]>(null);
   const [optimistic, setOptimistic] = useState<Optimistic>(NO_CHANGES);
   const texts = useRef(new Map<string, string>()).current;
 
@@ -228,6 +253,9 @@ export function useComments({
     return out.filter((draft) => !draft.general);
   }, [loaded, optimistic]);
 
+  const loadedNotes = source?.notes ?? null;
+  const notes = useMemo(() => (showNotes ? (loadedNotes ?? []) : []), [showNotes, loadedNotes]);
+
   // Triage's Move… (ticket 16): while it waits for a place in this PR, the gestures that open
   // the comment box pick that place instead.
   const movePick = useMovePick(repositoryId, number);
@@ -237,12 +265,13 @@ export function useComments({
       enabled
         ? withDrafts(baseModel, files, {
             drafts: showDrafts ? drafts : [],
+            notes,
             composer,
             head: view.commits.head,
             collapsed: (file) => !!states[file]?.collapsed,
           })
         : baseModel,
-    [enabled, baseModel, files, showDrafts, drafts, composer, view, states],
+    [enabled, baseModel, files, showDrafts, drafts, notes, composer, view, states],
   );
 
   const latest = useRef({
@@ -286,6 +315,7 @@ export function useComments({
     }
     if (states[file]?.collapsed) onExpandFile?.(file);
     setEditing(null);
+    setNoteBox(null);
     setComposer(composerOn(latest.current.files, file, range));
     const current = latest.current.selection;
     const next =
@@ -460,6 +490,20 @@ export function useComments({
     [repositoryId, texts, upsert],
   );
 
+  const onSaveNote = useCallback(
+    async (box: ComposerState, body: string) => {
+      const pr = latest.current.number;
+      if (pr === null) return;
+      await noteActions.create(repositoryId, pr, { path: box.path, target: box.target, body });
+      texts.delete(composerKey(box));
+      // A note written while notes are hidden would seem lost.
+      setShowNotes(true);
+      setComposer((current) => (current?.serial === box.serial ? null : current));
+      setSelection(null);
+    },
+    [repositoryId, texts, setShowNotes],
+  );
+
   const onUpdate = useCallback(
     async (id: number, body: string) => {
       const draft = await draftActions.update(id, body);
@@ -478,9 +522,20 @@ export function useComments({
     }));
   }, []);
 
+  // One box at a time: opening one puts away the others (their text is kept).
   const onEdit = useCallback((id: number | null) => {
-    if (id !== null) setComposer(null);
+    if (id !== null) {
+      setComposer(null);
+      setNoteBox(null);
+    }
     setEditing(id);
+  }, []);
+  const onNoteBox = useCallback((box: NoteBox | null) => {
+    if (box !== null) {
+      setComposer(null);
+      setEditing(null);
+    }
+    setNoteBox(box);
   }, []);
 
   // A box opened away from view (`c` on a focused hunk scrolled off) is brought into view; the
@@ -497,29 +552,25 @@ export function useComments({
     stream.scrollToRow(Math.max(0, index - 2));
   }, [composer, model, streamRef]);
 
-  // A jump from the drafts panel: scroll to the draft (or its file) and highlight it.
+  // A jump from the drafts panel: scroll to the draft or note (or its file) and highlight it.
   const expandedFor = useRef<DraftReveal | null>(null);
   const collapsedFile = useCallback((file: number) => !!states[file]?.collapsed, [states]);
   const reveal = source?.reveal ?? null;
   const onRevealed = source?.onRevealed;
   useEffect(() => {
-    if (!reveal || !loaded || !onRevealed) return;
+    const list = reveal?.kind === "note" ? loadedNotes : loaded;
+    if (!reveal || !list || !onRevealed) return;
     const stream = streamRef.current;
     if (!stream) return;
     const { rows } = model;
-    const index = rows.findIndex(
-      (row) =>
-        row.type === "draft" &&
-        ((row.item.kind === "draft" && row.item.draft.id === reveal.draftId) ||
-          (row.item.kind === "hidden" && row.item.drafts.some((d) => d.id === reveal.draftId))),
-    );
+    const index = rows.findIndex((row) => row.type === "draft" && shows(row.item, reveal));
     if (index >= 0) {
       // Show the commented line above the draft too (a pinned hunk header may cover one row).
       const above = rows[index - 1]?.type === "line" ? index - 2 : index - 1;
       stream.scrollToRow(Math.max(0, above));
     } else {
-      const draft = loaded.find((d) => d.id === reveal.draftId);
-      const file = draft ? files.findIndex((f) => f.path === draft.path) : -1;
+      const path = list.find((item) => item.id === reveal.id)?.path;
+      const file = files.findIndex((f) => f.path === path);
       // Drafts show only in expanded files: expand a collapsed one (once), then look again.
       if (file >= 0 && collapsedFile(file) && onExpandFile && expandedFor.current !== reveal) {
         expandedFor.current = reveal;
@@ -528,9 +579,9 @@ export function useComments({
       }
       if (file >= 0) stream.scrollToFile(file);
     }
-    setFlash(reveal.draftId);
+    setFlash(reveal);
     onRevealed();
-  }, [reveal, loaded, onRevealed, model, files, streamRef, collapsedFile, onExpandFile]);
+  }, [reveal, loaded, loadedNotes, onRevealed, model, files, streamRef, collapsedFile, onExpandFile]);
 
   useEffect(() => {
     if (flash === null) return;
@@ -538,12 +589,8 @@ export function useComments({
     return () => window.clearTimeout(timer);
   }, [flash]);
 
-  const fileDrafts = useMemo(() => {
-    const counts = files.map(() => 0);
-    const byPath = itemsByPath(files);
-    for (const draft of drafts) for (const file of byPath.get(draft.path) ?? []) counts[file]++;
-    return counts;
-  }, [files, drafts]);
+  const fileDrafts = useMemo(() => countByFile(files, drafts), [files, drafts]);
+  const fileNotes = useMemo(() => countByFile(files, notes), [files, notes]);
 
   const comments = useMemo<RowComments | null>(
     () =>
@@ -553,12 +600,16 @@ export function useComments({
             editing,
             flash,
             fileDrafts,
+            fileNotes,
+            noteBox,
+            onNoteBox,
             texts,
             onNumberDown,
             onNumberEnter,
             onComment,
             onFileComment,
             onSave,
+            onSaveNote,
             onCancel,
             onEdit,
             onUpdate,
@@ -571,12 +622,16 @@ export function useComments({
       editing,
       flash,
       fileDrafts,
+      fileNotes,
+      noteBox,
+      onNoteBox,
       texts,
       onNumberDown,
       onNumberEnter,
       onComment,
       onFileComment,
       onSave,
+      onSaveNote,
       onCancel,
       onEdit,
       onUpdate,
@@ -585,6 +640,24 @@ export function useComments({
   );
 
   return { model, comments };
+}
+
+/** Whether a row shows the draft or note to reveal (itself, or the marker standing for it). */
+function shows(item: CommentItem, { kind, id }: DraftReveal): boolean {
+  if (item.kind === "hidden") {
+    return (kind === "draft" ? item.drafts : item.notes).some((hidden) => hidden.id === id);
+  }
+  return kind === "draft"
+    ? item.kind === "draft" && item.draft.id === id
+    : item.kind === "note" && item.note.id === id;
+}
+
+/** How many of `items` are in each file (items of the stream). */
+function countByFile(files: DiffFile[], items: readonly { path: string }[]): number[] {
+  const counts = files.map(() => 0);
+  const byPath = itemsByPath(files);
+  for (const { path } of items) for (const file of byPath.get(path) ?? []) counts[file]++;
+  return counts;
 }
 
 function sameRange(a: LineRange, b: LineRange): boolean {

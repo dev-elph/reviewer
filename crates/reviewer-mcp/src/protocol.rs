@@ -11,11 +11,11 @@ pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26
 /// What `initialize` tells the agent about Reviewer and how to use it.
 pub const INSTRUCTIONS: &str = "Reviewer is the user's pull request review app. Use it to find \
 where their review stands (the PRs they follow, the pinned revision they review, what they're \
-looking at now) and to leave draft comments, draft replies and reactions for them to check. Read \
-the code itself from the repository: get_pull_request gives the local folder, the commits and the \
-refs Reviewer keeps for the pinned revision. Line numbers are those of the pinned revision: the \
-new side as the file at its head, the old side as the file at its merge base. Nothing you do here \
-reaches GitHub; the user publishes.";
+looking at now), to leave draft comments, draft replies and reactions for them to check, and to \
+write private notes only they see, right at the code. Read the code itself from the repository: \
+get_pull_request gives the local folder, the commits and the refs Reviewer keeps for the pinned \
+revision. Line numbers are those of the pinned revision: the new side as the file at its head, the \
+old side as the file at its merge base. Nothing you do here reaches GitHub; the user publishes.";
 
 /// JSON-RPC error codes used here.
 pub mod codes {

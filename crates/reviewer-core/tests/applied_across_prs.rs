@@ -5,7 +5,8 @@
 mod support;
 
 use reviewer_core::{
-    Core, CoreError, DraftTarget, MatchScope, NewDraft, NewOutboxItem, RepositoryId, ReviewData,
+    Core, CoreError, DraftTarget, MatchScope, NewDraft, NewNote, NewOutboxItem, NoteAuthor,
+    RepositoryId, ReviewData,
 };
 use reviewer_testkit::{numbered_lines, write};
 use support::review::{self, Text, applied, id, set, text, view};
@@ -371,6 +372,18 @@ fn clearing_a_prs_review_forgets_what_was_done_in_it_but_keeps_the_pr() {
         )
         .unwrap();
     st.core
+        .create_note(
+            st.id,
+            st.top,
+            &NewNote {
+                path: "app/models.py".into(),
+                target: DraftTarget::File,
+                body: "Compare with the old limit.".into(),
+            },
+            NoteAuthor::You,
+        )
+        .unwrap();
+    st.core
         .queue_outbox_item(
             st.id,
             st.top,
@@ -384,6 +397,7 @@ fn clearing_a_prs_review_forgets_what_was_done_in_it_but_keeps_the_pr() {
         inherited: 0,
         reopened: 0,
         drafts: 1,
+        notes: 1,
         outbox: 1,
     };
     assert_eq!(st.core.review_data(st.id, st.top).unwrap(), recorded);

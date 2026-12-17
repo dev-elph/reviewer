@@ -18,7 +18,8 @@
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
 //!   offline use), [`attachments`] (images and videos in comments, cached for offline use),
 //!   [`structure`] (the Layers view's layers and nodes, from
-//!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`editor`]
+//!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`notes`]
+//!   (private notes on the code, never published), [`editor`]
 //!   (where to open a file in an editor: your worktree at the pinned head, or a managed one),
 //!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
 //!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
@@ -54,6 +55,7 @@ pub mod follow;
 pub mod github;
 pub mod mcp;
 pub mod mentions;
+pub mod notes;
 pub mod outbox;
 pub mod pending;
 pub mod publisher;
@@ -107,6 +109,7 @@ pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
 pub use mcp::{CurrentView, McpCall};
 pub use mentions::MentionCandidate;
+pub use notes::{NewNote, Note, NoteAuthor, NoteEntry, NoteEntryId, NoteId, PullRequestNotes};
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, ReactionSubject, ReactionSubjectKind, SentNow, ThreadAction,

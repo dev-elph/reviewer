@@ -264,7 +264,7 @@ impl Core {
     }
 
     /// The anchor of `target` in the file keyed on `path`, on the pinned revision.
-    fn capture_anchor(
+    pub(crate) fn capture_anchor(
         &self,
         repository_id: RepositoryId,
         pinned: &RevisionInfo,
@@ -309,7 +309,7 @@ impl Core {
             DraftTarget::Lines { side, start, end } => Selection::lines(side, start, end),
         };
         Anchor::capture(&view, path, selection).map_err(|error| CoreError::InvalidDraft {
-            message: format!("Couldn't place the draft: {error}."),
+            message: format!("Couldn't place it: {error}."),
         })
     }
 }
@@ -334,7 +334,7 @@ fn has_suggestion(body: &str) -> bool {
 }
 
 /// Suggestions replace new lines inside the diff, which is all GitHub can apply.
-fn check_suggestion(anchor: &Anchor, body: &str) -> Result<()> {
+pub(crate) fn check_suggestion(anchor: &Anchor, body: &str) -> Result<()> {
     if !has_suggestion(body) {
         return Ok(());
     }

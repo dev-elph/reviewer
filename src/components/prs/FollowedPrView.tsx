@@ -4,6 +4,7 @@ import { core, type DiffView, type FollowedPr, type Repository } from "../../lib
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
 import { DraftsHeaderButton } from "../drafts/DraftsButtons";
 import { useDraftReveal, usePrDrafts } from "../drafts/store";
+import { usePrNotes } from "../notes/store";
 import type { DraftsSource } from "../drafts/useComments";
 import { CommitsTab, useRevisionCommits, type CommitEntry } from "../pr/CommitsTab";
 import { DiscussionsTab } from "../pr/DiscussionsTab";
@@ -134,12 +135,14 @@ export function FollowedPrView({
   // lands on Changes, where the diff scrolls to the draft.
   const { drafts } = usePrDrafts(pr.repositoryId, pr.number);
   const [reveal, onRevealed] = useDraftReveal(pr.repositoryId, pr.number);
+  // Private notes beside them; a move takes them along to the new revision.
+  const notes = usePrNotes(pr.repositoryId, pr.number, pr.pinnedRevision.number);
   useEffect(() => {
     if (reveal) selectTab("changes");
   }, [reveal, selectTab]);
   const draftsSource = useMemo<DraftsSource>(
-    () => ({ drafts, reveal, onRevealed }),
-    [drafts, reveal, onRevealed],
+    () => ({ drafts, notes, reveal, onRevealed }),
+    [drafts, notes, reveal, onRevealed],
   );
 
   // ⌘O (story 197): find a symbol or text in the whole repository at the pinned head. While its

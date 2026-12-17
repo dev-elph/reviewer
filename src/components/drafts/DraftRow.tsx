@@ -2,19 +2,22 @@
  * Drafts in the diff stream: the `draft` row (a saved draft, the comment box, or the marker for
  * drafts on lines an applied block hides), the comment gutter of line rows, and the file
  * header's comment button. Drafts read as drafts: a dashed border and a "Draft" label, unlike
- * published threads.
+ * published threads. Private notes are `draft` rows too, with their own card (`../notes/`).
  */
 import clsx from "clsx";
-import { CommentIcon, PlusIcon } from "@primer/octicons-react";
+import { CommentIcon, LockIcon, PlusIcon } from "@primer/octicons-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { errorMessage, type Draft } from "../../lib/core";
+import { errorMessage, type Draft, type Note } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
+import { NoteCard } from "../notes/NoteCard";
+import { noteActions } from "../notes/store";
 import { NeedsTriageBadge, PrCommentBadge } from "../triage/TriageButtons";
 import type { Row } from "../diff/model";
 import type { RowContext } from "../diff/rows";
+import { CardButton } from "./CardButton";
 import { Composer, FileCommentNote } from "./Composer";
 import { ImportedBadge } from "./ImportedBadge";
-import { describeTarget, draftLocation, shortHead } from "./format";
+import { describeTarget, draftLocation, placeName, shortHead } from "./format";
 import type { ComposerState } from "./layout";
 import { composerKey, editKey, isSelected, type RowComments } from "./useComments";
 
@@ -40,7 +43,16 @@ export function DraftRowView({ row, context }: { row: DraftRowData; context: Row
         {item.kind === "composer" ? (
           <NewDraftBox composer={item.composer} comments={comments} />
         ) : item.kind === "hidden" ? (
-          <HiddenDrafts drafts={item.drafts} />
+          <HiddenDrafts drafts={item.drafts} notes={item.notes} />
+        ) : item.kind === "note" ? (
+          <NoteCard
+            note={item.note}
+            stale={item.stale}
+            flash={comments.flash?.kind === "note" && comments.flash.id === item.note.id}
+            box={comments.noteBox}
+            onBox={comments.onNoteBox}
+            texts={comments.texts}
+          />
         ) : comments.editing === item.draft.id ? (
           <Composer
             title={`Edit draft · ${draftLocation(item.draft)}`}
@@ -59,7 +71,7 @@ export function DraftRowView({ row, context }: { row: DraftRowData; context: Row
           <DraftCard
             draft={item.draft}
             stale={item.stale}
-            flash={comments.flash === item.draft.id}
+            flash={comments.flash?.kind === "draft" && comments.flash.id === item.draft.id}
             onEdit={() => comments.onEdit(item.draft.id)}
             onDelete={() => comments.onDelete(item.draft.id)}
           />
@@ -73,7 +85,7 @@ function NewDraftBox({ composer, comments }: { composer: ComposerState; comments
   return (
     <Composer
       key={composerKey(composer)}
-      title={`New draft on ${describeTarget(composer.target)}`}
+      title={`Comment on ${describeTarget(composer.target)}`}
       textKey={composerKey(composer)}
       texts={comments.texts}
       outsideDiff={composer.outsideDiff}
@@ -81,12 +93,13 @@ function NewDraftBox({ composer, comments }: { composer: ComposerState; comments
       focusSerial={composer.serial}
       saveLabel="Save draft"
       onSave={(body) => comments.onSave(composer, body)}
+      onSaveNote={(body) => comments.onSaveNote(composer, body)}
       onCancel={comments.onCancel}
     />
   );
 }
 
-/** A saved draft: label, where it sits, its markdown, and edit and delete. */
+/** A saved draft: label, where it sits, its markdown, and edit, keep as a note, and delete. */
 export function DraftCard({
   draft,
   stale = false,
@@ -121,6 +134,9 @@ export function DraftCard({
     }
     setConfirming(false);
     onDelete().catch((failure) => setError(errorMessage(failure)));
+  };
+  const toNote = () => {
+    noteActions.fromDraft(draft).catch((failure) => setError(errorMessage(failure)));
   };
 
   return (
@@ -159,6 +175,9 @@ export function DraftCard({
         )}
         {extra}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
+          <CardButton title="Keep it as a private note: it won't be published" onClick={toNote}>
+            To note
+          </CardButton>
           <CardButton onClick={onEdit}>Edit</CardButton>
           <CardButton destructive danger={confirming} onClick={remove}>
             {confirming ? "Delete?" : "Delete"}
@@ -179,56 +198,35 @@ export function DraftCard({
   );
 }
 
-function CardButton({
-  danger = false,
-  destructive = false,
-  onClick,
-  children,
-}: {
-  /** Armed: the next click deletes. */
-  danger?: boolean;
-  /** It deletes: red. */
-  destructive?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        onClick();
-      }}
-      className={clsx(
-        "h-6 rounded px-1.5 text-xs font-medium",
-        danger
-          ? "bg-danger/15 text-danger"
-          : destructive
-            ? "text-danger hover:bg-danger/10"
-            : "text-muted hover:bg-fg/10 hover:text-fg",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Drafts on removed lines of an applied block: the lines are hidden, the drafts aren't lost. */
-function HiddenDrafts({ drafts }: { drafts: Draft[] }) {
-  const lines = drafts.map((draft) => draftLocation(draft).toLowerCase()).join(", ");
+/** Drafts and notes on removed lines of an applied block: the lines are hidden, they aren't
+ * lost. */
+function HiddenDrafts({ drafts, notes }: { drafts: Draft[]; notes: Note[] }) {
+  const lines = [...drafts, ...notes]
+    .map((on) => placeName(on.side, on.startLine, on.endLine, "the file").toLowerCase())
+    .join(", ");
+  const what = [plural(drafts.length, "draft"), plural(notes.length, "note")]
+    .filter((part) => !part.startsWith("0 "))
+    .join(" and ");
+  const Icon = drafts.length > 0 ? CommentIcon : LockIcon;
   return (
     <div
-      className="flex items-center gap-2 rounded-md border border-dashed border-accent/60 bg-accent/[0.04] px-2 py-1 text-xs text-muted"
+      className={clsx(
+        "flex items-center gap-2 rounded-md border px-2 py-1 text-xs text-muted",
+        drafts.length > 0
+          ? "border-dashed border-accent/60 bg-accent/[0.04]"
+          : "border-separator bg-fg/[0.03]",
+      )}
       title={`On ${lines}, which this applied hunk hides. Hold ⌥ to show them.`}
     >
-      <CommentIcon size={12} className="text-accent" />
-      <span>
-        {drafts.length === 1 ? "1 draft" : `${drafts.length} drafts`} on removed lines hidden
-        here
-      </span>
+      <Icon size={12} className={drafts.length > 0 ? "text-accent" : undefined} />
+      <span>{what} on removed lines hidden here</span>
       <span className="ml-auto text-subtle">hold ⌥ to show</span>
     </div>
   );
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /**
@@ -310,5 +308,19 @@ export function FileCommentButton({
         </span>
       )}
     </button>
+  );
+}
+
+/** "N notes" in a collapsed file's header, which hides them. Open, they show for themselves. */
+export function FileNotesMark({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span
+      title="Private notes in this file"
+      className="inline-flex h-6 shrink-0 select-none items-center gap-1 px-1 text-xs font-medium tabular-nums text-muted"
+    >
+      <LockIcon size={12} />
+      {plural(count, "note")}
+    </span>
   );
 }

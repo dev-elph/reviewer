@@ -11,7 +11,9 @@ import { Button, Kbd } from "../ui";
  * The comment box: write (or edit) a draft's markdown, preview it, and save with `⌘↵` or cancel
  * with `Esc`. Images and videos pasted, dropped or attached are uploaded at once (`attach.tsx`). Its text lives in `texts` under `textKey` as well as in the box, so the box can
  * unmount (scrolled out of the virtualized stream) and come back with it; `Esc` keeps it there
- * for the next time the box opens on the same lines, the Cancel button drops it.
+ * for the next time the box opens on the same lines, the Cancel button drops it. With
+ * `onSaveNote`, "Save note" (`⌥⌘↵`) keeps the text as a private note instead: not `⌘⇧↵`, which
+ * sends to GitHub right away in reply boxes.
  */
 export function Composer({
   title,
@@ -21,8 +23,10 @@ export function Composer({
   outsideDiff = false,
   suggestionLines = null,
   focusSerial,
+  placeholder = "Leave a comment (markdown; paste or drop images and videos). It stays on this Mac until you publish.",
   saveLabel,
   onSave,
+  onSaveNote,
   onCancel,
 }: {
   title: ReactNode;
@@ -34,8 +38,10 @@ export function Composer({
   suggestionLines?: string[] | null;
   /** Takes focus whenever this changes. */
   focusSerial?: number;
+  placeholder?: string;
   saveLabel: string;
   onSave: (body: string) => Promise<void>;
+  onSaveNote?: (body: string) => Promise<void>;
   onCancel: () => void;
 }) {
   const [body, setBody] = useState(() => texts.get(textKey) ?? initial);
@@ -83,12 +89,12 @@ export function Composer({
     element.setSelectionRange(element.value.length, element.value.length);
   }, [focusSerial]);
 
-  const save = async () => {
+  const save = async (how = onSave) => {
     if (busy || attach.adding > 0) return;
     setBusy(true);
     setError(null);
     try {
-      await onSave(body);
+      await how(body);
     } catch (failure) {
       setError(errorMessage(failure));
       setBusy(false);
@@ -119,7 +125,7 @@ export function Composer({
         if (event.key === "Enter" && event.metaKey) {
           event.preventDefault();
           event.stopPropagation();
-          void save();
+          void save(event.altKey ? onSaveNote : onSave);
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -160,7 +166,7 @@ export function Composer({
             onSelect={mentions.onSelect}
             onBlur={mentions.onBlur}
             rows={3}
-            placeholder="Leave a comment (markdown; paste or drop images and videos). It stays on this Mac until you publish."
+            placeholder={placeholder}
             className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
         )}
@@ -191,10 +197,19 @@ export function Composer({
           >
             Cancel
           </Button>
+          {onSaveNote && (
+            <Button
+              disabled={busy || !body.trim() || attach.adding > 0}
+              title="Keep it as a private note: only you see it, and it's never published (⌥⌘↵)"
+              onClick={() => void save(onSaveNote)}
+            >
+              Save note
+            </Button>
+          )}
           <Button
             variant="primary"
             disabled={busy || !body.trim() || attach.adding > 0}
-            title={attach.adding > 0 ? "Wait until the file is added" : "Save draft (⌘↵)"}
+            title={attach.adding > 0 ? "Wait until the file is added" : `${saveLabel} (⌘↵)`}
             onClick={() => void save()}
           >
             {busy ? "Saving…" : attach.adding > 0 ? "Adding…" : saveLabel}

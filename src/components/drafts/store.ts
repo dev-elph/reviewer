@@ -154,25 +154,28 @@ export function useDraftsPanel(): PanelState {
   return useSyncExternalStore(panel.subscribe, panel.get);
 }
 
-/** A draft to show in its PR's diff: the PR's view switches to Changes and scrolls to it. */
+/** A draft or a note to show in its PR's diff: the PR's view switches to Changes and scrolls to
+ * it. */
 export interface DraftReveal {
   repositoryId: RepositoryId;
   number: number;
-  draftId: number;
-  /** Tells apart two requests for the same draft. */
+  kind: "draft" | "note";
+  id: number;
+  /** Tells apart two requests for the same one. */
   serial: number;
 }
 
 const reveal = signal<DraftReveal | null>(null);
 let serial = 0;
 
-export function requestDraftReveal(draft: Pick<Draft, "repositoryId" | "number" | "id">) {
-  reveal.set({
-    repositoryId: draft.repositoryId,
-    number: draft.number,
-    draftId: draft.id,
-    serial: ++serial,
-  });
+type Revealed = Pick<Draft, "repositoryId" | "number" | "id">;
+
+export function requestDraftReveal({ repositoryId, number, id }: Revealed) {
+  reveal.set({ repositoryId, number, kind: "draft", id, serial: ++serial });
+}
+
+export function requestNoteReveal({ repositoryId, number, id }: Revealed) {
+  reveal.set({ repositoryId, number, kind: "note", id, serial: ++serial });
 }
 
 /** The pending reveal for one PR (null otherwise), and a way to mark it handled. */

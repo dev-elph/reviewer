@@ -31,7 +31,7 @@ import type {
   DiffFileStatus,
   DiffLine,
 } from "../../lib/core";
-import { CommentGutter, DraftRowView, FileCommentButton } from "../drafts/DraftRow";
+import { CommentGutter, DraftRowView, FileCommentButton, FileNotesMark } from "../drafts/DraftRow";
 import type { RowComments } from "../drafts/useComments";
 import { FileThreadsMark, ThreadRowView } from "../threads/ThreadRow";
 import type { RowThreads } from "../threads/useThreads";
@@ -303,6 +303,9 @@ function FileHeaderRow({
           {context.fileActions?.(file, fileIndex)}
           {context.threads && (
             <FileThreadsMark file={fileIndex} threads={context.threads} collapsed={collapsed} />
+          )}
+          {context.comments && collapsed && (
+            <FileNotesMark count={context.comments.fileNotes[fileIndex] ?? 0} />
           )}
           {context.comments && (
             <FileCommentButton

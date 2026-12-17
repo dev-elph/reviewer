@@ -6,7 +6,7 @@
 import clsx from "clsx";
 import { FocusCenterIcon, SlidersIcon } from "@primer/octicons-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { SHOW_DRAFTS } from "../drafts/useComments";
+import { SHOW_DRAFTS, SHOW_NOTES } from "../drafts/useComments";
 import { AnchoredPopover } from "../popover";
 import { IconButton, focusRing } from "../ui";
 import { ONE_HUNK_AT_A_TIME, usePreference } from "./preferences";
@@ -168,15 +168,16 @@ export function OneHunkToggle() {
 }
 
 /**
- * The viewer's display options, global preferences that apply to every PR: draft comments
- * inline, and hide whitespace, then the view's own (`children`). The icon turns blue (active)
+ * The viewer's display options, global preferences that apply to every PR: draft comments and
+ * private notes inline, and hide whitespace, then the view's own (`children`). The icon turns blue (active)
  * while a choice hides something.
  */
 export function ViewOptions({ children }: { children?: ReactNode }) {
   const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [showDrafts, setShowDrafts] = usePreference(SHOW_DRAFTS, true);
+  const [showNotes, setShowNotes] = usePreference(SHOW_NOTES, true);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const hiding = hideWhitespace || !showDrafts;
+  const hiding = hideWhitespace || !showDrafts || !showNotes;
   return (
     <>
       <ToolbarIconButton
@@ -202,6 +203,12 @@ export function ViewOptions({ children }: { children?: ReactNode }) {
             onChange={setShowDrafts}
             label="Draft comments"
             hint="Show your drafts inline. The comment box shows either way."
+          />
+          <ViewOption
+            checked={showNotes}
+            onChange={setShowNotes}
+            label="Private notes"
+            hint="Show your notes, and those coding agents left you, inline."
           />
           <ViewOption
             checked={hideWhitespace}

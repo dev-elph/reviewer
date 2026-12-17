@@ -158,6 +158,7 @@ export function confirmClearReview(number: number, data: ReviewData): Promise<bo
       count(data.inherited, "block viewed through another PR", "blocks viewed through other PRs"),
     data.reopened > 0 && count(data.reopened, "reopened block", "reopened blocks"),
     data.drafts > 0 && count(data.drafts, "unpublished draft", "unpublished drafts"),
+    data.notes > 0 && count(data.notes, "private note", "private notes"),
     data.outbox > 0 && count(data.outbox, "item waiting in the outbox", "items waiting in the outbox"),
   ].filter((part): part is string => !!part);
   const list =
@@ -180,15 +181,24 @@ export function confirmClearReview(number: number, data: ReviewData): Promise<bo
 }
 
 export async function confirmUnfollowPullRequest(pr: FollowedPr): Promise<boolean> {
-  // Drafts go with the PR (see reviewer-core `drafts`): say so when there are any.
-  const drafts = await core
-    .pullRequestDrafts(pr.repositoryId, pr.number)
-    .then((list) => list.length)
-    .catch(() => 0);
+  // Drafts and notes go with the PR (see reviewer-core `drafts`, `notes`): say so when there are
+  // any.
+  const [drafts, notes] = await Promise.all(
+    [core.pullRequestDrafts, core.pullRequestNotes].map((list) =>
+      list(pr.repositoryId, pr.number).then(
+        (items) => items.length,
+        () => 0,
+      ),
+    ),
+  );
+  const gone = [
+    drafts > 0 && (drafts === 1 ? "unpublished draft" : `${drafts} unpublished drafts`),
+    notes > 0 && (notes === 1 ? "private note" : `${notes} private notes`),
+  ].filter((part): part is string => !!part);
   const lost =
-    drafts === 0
+    gone.length === 0
       ? ""
-      : ` Your ${drafts === 1 ? "unpublished draft is" : `${drafts} unpublished drafts are`} deleted too.`;
+      : ` Your ${gone.join(" and ")} ${drafts + notes === 1 ? "is" : "are"} deleted too.`;
   return confirmDialog({
     title: `Unfollow #${pr.number}?`,
     message: `Reviewer deletes the commits it fetched for #${pr.number} and everything it stored about it.${lost} Your branches and worktrees aren't touched, and you can follow it again any time.`,

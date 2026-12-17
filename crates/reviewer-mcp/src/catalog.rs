@@ -1,7 +1,7 @@
 //! The tools an agent can call: their names, descriptions and argument schemas, in one place.
 //! The bridge lists them (`tools/list`) without the app; the core's dispatcher matches calls to
-//! them by [`Tool::from_name`]. Only reads, and writes that stay in Reviewer (drafts, queued
-//! replies and reactions): nothing here reaches GitHub (story 247).
+//! them by [`Tool::from_name`]. Only reads, and writes that stay in Reviewer (drafts, private notes,
+//! queued replies and reactions): nothing here reaches GitHub (story 247).
 
 use serde_json::{Value, json};
 
@@ -21,6 +21,11 @@ pub enum Tool {
     UpdateQueuedReply,
     QueueReaction,
     DeleteQueuedItem,
+    ListNotes,
+    CreateNote,
+    ReplyToNote,
+    UpdateNote,
+    DeleteNote,
 }
 
 /// GitHub's reactions, as tools name them.
@@ -36,7 +41,7 @@ pub const REACTIONS: [&str; 8] = [
 ];
 
 impl Tool {
-    pub const ALL: [Tool; 14] = [
+    pub const ALL: [Tool; 19] = [
         Tool::ListPullRequests,
         Tool::GetPullRequest,
         Tool::GetCurrentView,
@@ -51,6 +56,11 @@ impl Tool {
         Tool::UpdateQueuedReply,
         Tool::QueueReaction,
         Tool::DeleteQueuedItem,
+        Tool::ListNotes,
+        Tool::CreateNote,
+        Tool::ReplyToNote,
+        Tool::UpdateNote,
+        Tool::DeleteNote,
     ];
 
     pub fn name(self) -> &'static str {
@@ -69,6 +79,11 @@ impl Tool {
             Tool::UpdateQueuedReply => "update_queued_reply",
             Tool::QueueReaction => "queue_reaction",
             Tool::DeleteQueuedItem => "delete_queued_item",
+            Tool::ListNotes => "list_notes",
+            Tool::CreateNote => "create_note",
+            Tool::ReplyToNote => "reply_to_note",
+            Tool::UpdateNote => "update_note",
+            Tool::DeleteNote => "delete_note",
         }
     }
 
@@ -87,6 +102,10 @@ impl Tool {
                 | Tool::UpdateQueuedReply
                 | Tool::QueueReaction
                 | Tool::DeleteQueuedItem
+                | Tool::CreateNote
+                | Tool::ReplyToNote
+                | Tool::UpdateNote
+                | Tool::DeleteNote
         )
     }
 
@@ -106,6 +125,11 @@ impl Tool {
             Tool::UpdateQueuedReply => "Edit a draft reply",
             Tool::QueueReaction => "Queue a reaction",
             Tool::DeleteQueuedItem => "Remove a queued reply or reaction",
+            Tool::ListNotes => "List private notes",
+            Tool::CreateNote => "Add a private note",
+            Tool::ReplyToNote => "Reply in a private note",
+            Tool::UpdateNote => "Edit your text in a private note",
+            Tool::DeleteNote => "Delete your text from a private note",
         }
     }
 
@@ -174,6 +198,31 @@ impl Tool {
             Tool::DeleteQueuedItem => {
                 "Removes a draft reply or a queued reaction from the outbox, by its id."
             }
+            Tool::ListNotes => {
+                "The private notes on a PR, which only the user sees and which are never published: \
+                 each with its id (for replies), file, side and lines, and its entries (the first \
+                 text, then the replies) with ids, authors (user or agent) and text. A note marked \
+                 not_placed is on an earlier revision: its lines weren't found on the pinned one."
+            }
+            Tool::CreateNote => {
+                "Adds a private note on lines, or on a whole file, of the pinned revision, shown in \
+                 the diff right there. Only the user sees it, marked as an agent's; it's never \
+                 published. Use it to explain code to the user (what it does, how the flow goes, \
+                 what to check); use create_draft for what the PR's author should read. Side and \
+                 lines as in create_draft."
+            }
+            Tool::ReplyToNote => {
+                "Adds a reply under a private note (the user's or an agent's), by the note's id. \
+                 Only the user sees it."
+            }
+            Tool::UpdateNote => {
+                "Replaces the text of an entry an agent wrote in a private note, by the entry's id. \
+                 The user's own entries can't be changed: reply to them."
+            }
+            Tool::DeleteNote => {
+                "Deletes an entry an agent wrote in a private note, by the entry's id; the note goes \
+                 with its last entry. The user's own entries can't be deleted."
+            }
         }
     }
 
@@ -210,8 +259,9 @@ impl Tool {
             | Tool::ListThreads
             | Tool::ListConversation
             | Tool::ListDrafts
-            | Tool::ListOutbox => pr(json!({})),
-            Tool::CreateDraft => pr(json!({
+            | Tool::ListOutbox
+            | Tool::ListNotes => pr(json!({})),
+            Tool::CreateDraft | Tool::CreateNote => pr(json!({
                 "path": { "type": "string", "description": "The file's path at the pinned head (at the merge base for a deleted file)." },
                 "side": {
                     "type": "string",
@@ -256,6 +306,32 @@ impl Tool {
                 "required": ["item_id"],
                 "additionalProperties": false
             }),
+            Tool::ReplyToNote => json!({
+                "type": "object",
+                "properties": {
+                    "note_id": { "type": "integer", "description": "The note's id (list_notes)." },
+                    "body": body
+                },
+                "required": ["note_id", "body"],
+                "additionalProperties": false
+            }),
+            Tool::UpdateNote => json!({
+                "type": "object",
+                "properties": {
+                    "entry_id": { "type": "integer", "description": "The entry's id (list_notes)." },
+                    "body": body
+                },
+                "required": ["entry_id", "body"],
+                "additionalProperties": false
+            }),
+            Tool::DeleteNote => json!({
+                "type": "object",
+                "properties": {
+                    "entry_id": { "type": "integer", "description": "The entry's id (list_notes)." }
+                },
+                "required": ["entry_id"],
+                "additionalProperties": false
+            }),
         }
     }
 
@@ -270,8 +346,8 @@ impl Tool {
             "annotations": {
                 "title": self.title(),
                 "readOnlyHint": !writes,
-                "destructiveHint": matches!(self, Tool::DeleteDraft | Tool::DeleteQueuedItem),
-                "idempotentHint": !writes || matches!(self, Tool::UpdateDraft | Tool::UpdateQueuedReply | Tool::DeleteDraft | Tool::DeleteQueuedItem),
+                "destructiveHint": matches!(self, Tool::DeleteDraft | Tool::DeleteQueuedItem | Tool::DeleteNote),
+                "idempotentHint": !writes || matches!(self, Tool::UpdateDraft | Tool::UpdateQueuedReply | Tool::DeleteDraft | Tool::DeleteQueuedItem | Tool::UpdateNote | Tool::DeleteNote),
                 "openWorldHint": false
             }
         })
@@ -325,6 +401,10 @@ mod tests {
         assert_eq!(
             Tool::DeleteDraft.definition()["annotations"]["destructiveHint"],
             true
+        );
+        assert_eq!(
+            Tool::CreateNote.input_schema(),
+            Tool::CreateDraft.input_schema()
         );
     }
 }

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Private notes**: "Save note" (⌥⌘↵) in the comment box keeps what you wrote for yourself instead of as a draft. A note sits in the diff at its lines, takes replies, moves along when you move to new commits, and never goes to GitHub. Turn a note into a draft, or a draft into a note, in place. Notes go when you unfollow the PR.
+- Coding agents connected over MCP can read your notes, answer them and leave their own, marked "Agent": ask yours to explain a PR and it can do it right at the code. Only you can change what you wrote.
 - **Tests last**: an option in Guided's view options that puts every test in one section at the end, instead of next to the code it tests.
 
 ### Fixed
