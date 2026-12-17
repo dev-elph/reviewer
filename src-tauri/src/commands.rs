@@ -27,7 +27,7 @@ use reviewer_core::{DraftTriage, TriageAction};
 use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
-use reviewer_core::{PrStructure, ReadingDirection};
+use reviewer_core::{PrStructure, ReadingDirection, TestPlacement};
 use reviewer_core::{PublishRequest, PublishedReview};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -792,9 +792,15 @@ pub async fn pr_structure(
     repository_id: RepositoryId,
     number: u64,
     direction: Option<ReadingDirection>,
+    tests: Option<TestPlacement>,
 ) -> Result<PrStructure, ErrorMessage> {
     with_core(app, move |core| {
-        core.pr_structure(repository_id, number, direction.unwrap_or_default())
+        core.pr_structure(
+            repository_id,
+            number,
+            direction.unwrap_or_default(),
+            tests.unwrap_or_default(),
+        )
     })
     .await
 }

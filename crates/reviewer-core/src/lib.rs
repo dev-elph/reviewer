@@ -140,7 +140,7 @@ pub use test_settings::TestSettings;
 pub use tools::ToolEnv;
 
 pub use storage::DATABASE_FILE;
-pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock};
+pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock, TestPlacement};
 pub use symbols::{
     CodeAt, FileMatch, FileSearch, SymbolFile, SymbolIndexStatus, SymbolMatch, SymbolSearch,
     TextMatch, TextSearch,

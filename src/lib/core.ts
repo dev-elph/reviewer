@@ -1528,6 +1528,9 @@ export interface MoveReport {
 /** Which way the Guided view reads each thread: foundations first, or its entry point first. */
 export type ReadingDirection = "dependencies_first" | "entry_points_first";
 
+/** Where the Guided view reads tests: each next to the code it tests, or all at the end. */
+export type TestPlacement = "with_code" | "last";
+
 export type NodeKind = "function" | "method" | "class" | "component" | "hook" | "module" | "file";
 
 export interface LineSpan {
@@ -1618,6 +1621,7 @@ export interface StructureSection {
 /** Sections → modules → files → nodes, in reading order (only sections holding nodes). */
 export interface Structure {
   direction: ReadingDirection;
+  tests: TestPlacement;
   sections: StructureSection[];
 }
 
@@ -2029,8 +2033,12 @@ export const core = {
     call<MatchScope>("set_applied_match_scope", { repositoryId, scope }),
 
   /** The Guided flow of a followed PR's pinned revision: sections, modules, files, nodes. Offline. */
-  prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
-    call<PrStructure>("pr_structure", { repositoryId, number, direction }),
+  prStructure: (
+    repositoryId: RepositoryId,
+    number: number,
+    direction: ReadingDirection,
+    tests: TestPlacement,
+  ) => call<PrStructure>("pr_structure", { repositoryId, number, direction, tests }),
 
   /**
    * Indexes the definitions of the code `at` (a PR's pinned head, a commit, or the main clone's

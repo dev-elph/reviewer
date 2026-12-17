@@ -10,7 +10,7 @@
 //!
 //! Add `entry` as a fourth argument to read entry points first.
 
-use reviewer_core::{Core, CoreConfig, ReadingDirection, RepositoryId};
+use reviewer_core::{Core, CoreConfig, ReadingDirection, RepositoryId, TestPlacement};
 use reviewer_structure::{LinkKind, Node, NodeKind, SectionKind, Side};
 
 fn short(path: &str) -> String {
@@ -44,6 +44,7 @@ fn main() {
             RepositoryId(repo.parse().expect("repository id")),
             number.parse().expect("PR number"),
             direction,
+            TestPlacement::WithCode,
         )
         .expect("structure");
     let s = &built.structure;

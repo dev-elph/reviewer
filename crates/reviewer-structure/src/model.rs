@@ -23,6 +23,17 @@ pub enum Direction {
     EntryPointsFirst,
 }
 
+/// Where tests are read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestPlacement {
+    /// Each test right after the code it tests; those without one clear subject at the end.
+    #[default]
+    WithCode,
+    /// Every test at the end, in the Tests section, by path.
+    Last,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NodeKind {
@@ -192,6 +203,7 @@ pub struct Section {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Structure {
     pub direction: Direction,
+    pub tests: TestPlacement,
     pub sections: Vec<Section>,
 }
 

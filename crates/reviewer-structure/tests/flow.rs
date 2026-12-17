@@ -4,7 +4,9 @@
 
 mod support;
 
-use reviewer_structure::{LinkKind, TestMatcher, module_of};
+use reviewer_structure::{
+    Direction, LinkKind, StructureOptions, TestMatcher, TestPlacement, module_of,
+};
 use support::{Fixture, node, section_node_ids, sections};
 
 #[test]
@@ -220,9 +222,9 @@ fn members_link_to_their_class_and_overrides_to_the_base_member() {
     );
 }
 
-#[test]
-fn tests_follow_their_subject_and_the_rest_wait_at_the_end() {
-    let s = Fixture::new()
+/// Two changes and four test files: a fake, a direct user, one only named alike, one about nothing.
+fn code_with_tests() -> Fixture {
+    Fixture::new()
         .modified(
             "app/ports.py",
             "class Store:\n    def save(self, x):\n        raise NotImplementedError\n",
@@ -261,7 +263,11 @@ fn tests_follow_their_subject_and_the_rest_wait_at_the_end() {
             "def test_nothing():\n    assert True\n",
             "def test_nothing():\n    assert 1\n",
         )
-        .build();
+}
+
+#[test]
+fn tests_follow_their_subject_and_the_rest_wait_at_the_end() {
+    let s = code_with_tests().build();
     assert_eq!(
         sections(&s),
         [
@@ -291,6 +297,52 @@ fn tests_follow_their_subject_and_the_rest_wait_at_the_end() {
         ["tests/test_misc.py#function:test_nothing"]
     );
     assert!(node(&s, "tests/fakes.py#method:FakeStore.save").test);
+}
+
+#[test]
+fn tests_can_all_be_read_last() {
+    for direction in [Direction::DependenciesFirst, Direction::EntryPointsFirst] {
+        let s = code_with_tests().build_with(&StructureOptions {
+            direction,
+            tests: TestPlacement::Last,
+            ..Default::default()
+        });
+        assert_eq!(
+            sections(&s),
+            [
+                "thread: SqlStore.save",
+                "thread: get_status",
+                "tests: Tests"
+            ]
+        );
+        let mut thread = section_node_ids(&s, "thread: SqlStore.save");
+        thread.sort_unstable();
+        assert_eq!(
+            thread,
+            [
+                "app/ports.py#method:Store.save",
+                "app/sql.py#method:SqlStore.save",
+            ]
+        );
+        // By path, the fakes among them.
+        assert_eq!(
+            section_node_ids(&s, "tests: Tests"),
+            [
+                "tests/fakes.py#method:FakeStore.save",
+                "tests/test_misc.py#function:test_nothing",
+                "tests/test_sql.py#function:test_save",
+                "tests/test_status.py#function:describe_get_status",
+            ]
+        );
+        assert_eq!(s.tests, TestPlacement::Last);
+        // What a test uses is still linked.
+        assert!(
+            node(&s, "tests/test_sql.py#function:test_save")
+                .depends_on
+                .iter()
+                .any(|link| link.node == "app/sql.py#method:SqlStore.save")
+        );
+    }
 }
 
 #[test]

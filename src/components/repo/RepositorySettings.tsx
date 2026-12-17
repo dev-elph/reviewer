@@ -181,9 +181,9 @@ function TestFilesSection({
         Test files
       </h2>
       <p className="text-sm text-muted">
-        The Guided view puts each test right after the code it tests. Test files are recognised
-        by the built-in globs for the common ecosystems; add your own conventions here, such as a
-        folder of factories (<code>seed/**</code>).
+        The Guided view puts each test right after the code it tests, or all of them last (its
+        view options). Test files are recognised by the built-in globs for the common ecosystems;
+        add your own conventions here, such as a folder of factories (<code>seed/**</code>).
       </p>
       {settings === null ? (
         <p className="text-sm text-subtle">Loading…</p>

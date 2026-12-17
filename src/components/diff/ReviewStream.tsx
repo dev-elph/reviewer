@@ -1428,6 +1428,7 @@ export function ViewerToolbar({
   children,
   sidebar,
   viewedFold,
+  viewOptions,
   active = false,
 }: {
   view: DiffView | null;
@@ -1436,6 +1437,8 @@ export function ViewerToolbar({
   active?: boolean;
   /** Expand or collapse every viewed file; absent when there are none (or one hunk at a time). */
   viewedFold?: ViewedFold | null;
+  /** The view's own choices in the view options. */
+  viewOptions?: ReactNode;
   /** Right-side controls: the view switches. */
   children?: ReactNode;
   sidebar: { open: boolean; label: string; onToggle: () => void };
@@ -1474,7 +1477,7 @@ export function ViewerToolbar({
         </ToolbarIconButton>
       )}
       <OneHunkToggle />
-      <ViewOptions />
+      <ViewOptions>{viewOptions}</ViewOptions>
       <ToolbarIconButton
         data-viewer-panel-toggle
         label={sidebar.label}

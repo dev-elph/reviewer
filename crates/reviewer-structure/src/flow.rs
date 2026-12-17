@@ -23,7 +23,8 @@
 //!    read right after the last thread it composes, or after the last adoption group it
 //!    composes when it uses one.
 //! 7. **Resources:** whole files without edges. 8. **File-level changes:** files whose only
-//!    change is module-level, in dependency order. 9. **Tests** without one clear subject. 10. **Noise.**
+//!    change is module-level, in dependency order. 9. **Tests** without one clear subject (or
+//!    every test, when they're read last: [`TestPlacement::Last`]). 10. **Noise.**
 //!
 //! Module-level code is a file's **preamble** (shown before the file's first step), unless
 //! changed symbols in other files use it (a TS type, a constant): then it is a step of its own.
@@ -31,7 +32,7 @@
 //! the file's own symbols, say) moves to right before it, so imports and constants are read at
 //! the top of the file, as they're written.
 //!
-//! A test goes right after its subject: the changed code it uses directly (concepts aside),
+//! Unless tests are read last, a test goes right after its subject: the changed code it uses directly (concepts aside),
 //! when that sits in one section; otherwise word overlap between its names and a step's names
 //! decides, and failing that it waits in Tests. A file's module-level changes (its preamble)
 //! come right before the file's first step.
@@ -39,10 +40,11 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use crate::StructureOptions;
 use crate::graph::{Edge, EdgeKind};
 use crate::model::{
     Direction, FileGroup, LinkKind, ModuleGroup, Node, NodeKind, NodeLink, Section, SectionKind,
-    SectionRef, Side, Structure,
+    SectionRef, Side, Structure, TestPlacement,
 };
 use crate::nodes::NodeDraft;
 use crate::order::{order_groups, project};
@@ -75,10 +77,10 @@ pub(crate) fn arrange(
     edges: Vec<Edge>,
     adopted: Vec<Vec<(String, String)>>,
     tests: &TestMatcher,
-    direction: Direction,
+    options: &StructureOptions,
 ) -> Structure {
     let n = drafts.len();
-    let deps_first = direction == Direction::DependenciesFirst;
+    let deps_first = options.direction == Direction::DependenciesFirst;
     let key = |i: usize| {
         (
             drafts[i].path.as_str(),
@@ -649,6 +651,10 @@ pub(crate) fn arrange(
     let mut after: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut unplaced: Vec<usize> = Vec::new();
     for t in sorted(&|i| role[i] == Role::Test) {
+        if options.tests == TestPlacement::Last {
+            unplaced.push(t);
+            continue;
+        }
         let mut direct: Vec<usize> = out_new[t]
             .iter()
             .map(|(d, _)| *d)
@@ -759,7 +765,7 @@ pub(crate) fn arrange(
         sorted(&|i| role[i] == Role::Noise),
     );
 
-    build(drafts, &edges, sections, direction, &role)
+    build(drafts, &edges, sections, options, &role)
 }
 
 fn push_into(
@@ -931,7 +937,7 @@ fn build(
     drafts: Vec<NodeDraft>,
     edges: &[Edge],
     sections: Vec<Draft>,
-    direction: Direction,
+    options: &StructureOptions,
     role: &[Role],
 ) -> Structure {
     let n = drafts.len();
@@ -1082,7 +1088,8 @@ fn build(
         })
         .collect();
     Structure {
-        direction,
+        direction: options.direction,
+        tests: options.tests,
         sections,
     }
 }

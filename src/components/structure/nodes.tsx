@@ -36,7 +36,7 @@ export const SECTION_HINT: Record<SectionKind, string> = {
   composition: "One step composing the threads before it (a page, a DI container).",
   resources: "Whole files without code dependencies.",
   file_level: "Files whose only change is module-level (imports, constants).",
-  tests: "Tests without one clear subject.",
+  tests: "Tests that aren't read next to the code they test.",
   noise: "Generated and noise files.",
 };
 

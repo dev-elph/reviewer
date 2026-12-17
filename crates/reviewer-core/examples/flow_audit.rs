@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use reviewer_core::{Core, CoreConfig, ReadingDirection, RepositoryId};
+use reviewer_core::{Core, CoreConfig, ReadingDirection, RepositoryId, TestPlacement};
 use reviewer_structure::{LinkKind, Node, NodeKind, SectionKind};
 
 struct Step<'a> {
@@ -47,6 +47,7 @@ fn main() {
             RepositoryId(repo.parse().expect("repository id")),
             number.parse().expect("PR number"),
             ReadingDirection::DependenciesFirst,
+            TestPlacement::WithCode,
         )
         .expect("structure");
     let s = &built.structure;

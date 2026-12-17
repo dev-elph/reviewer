@@ -47,7 +47,7 @@ pub use input::{
 };
 pub use model::{
     Direction, FileGroup, Hop, LineSpan, LinkKind, ModuleGroup, Node, NodeId, NodeKind, NodeLink,
-    Section, SectionKind, SectionRef, Side, Structure,
+    Section, SectionKind, SectionRef, Side, Structure, TestPlacement,
 };
 pub use paths::{BUILT_IN_TEST_GLOBS, TestMatcher, is_doc, module_of};
 
@@ -57,6 +57,7 @@ pub struct StructureOptions {
     /// The repository's test-file globs, on top of [`BUILT_IN_TEST_GLOBS`].
     pub test_globs: Vec<String>,
     pub direction: Direction,
+    pub tests: TestPlacement,
 }
 
 /// Builds the Guided flow of a PR at a revision.
@@ -108,13 +109,7 @@ pub fn build_structure<S: SourceProvider + ?Sized>(
     };
     let edges = graph::build_edges(&drafts, &resolver, old_resolver.as_ref())?;
     let adopted = graph::adopted_targets(&drafts, &resolver, old_resolver.as_ref())?;
-    Ok(flow::arrange(
-        drafts,
-        edges,
-        adopted,
-        &tests,
-        options.direction,
-    ))
+    Ok(flow::arrange(drafts, edges, adopted, &tests, options))
 }
 
 fn validate(files: &[ChangedFile]) -> Result<(), StructureError> {

@@ -5,7 +5,7 @@
  */
 import clsx from "clsx";
 import { FocusCenterIcon, SlidersIcon } from "@primer/octicons-react";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { SHOW_DRAFTS } from "../drafts/useComments";
 import { AnchoredPopover } from "../popover";
 import { IconButton, focusRing } from "../ui";
@@ -169,9 +169,10 @@ export function OneHunkToggle() {
 
 /**
  * The viewer's display options, global preferences that apply to every PR: draft comments
- * inline, and hide whitespace. The icon turns blue (active) while a choice hides something.
+ * inline, and hide whitespace, then the view's own (`children`). The icon turns blue (active)
+ * while a choice hides something.
  */
-export function ViewOptions() {
+export function ViewOptions({ children }: { children?: ReactNode }) {
   const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [showDrafts, setShowDrafts] = usePreference(SHOW_DRAFTS, true);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -196,18 +197,19 @@ export function ViewOptions() {
           onDismiss={() => setAnchor(null)}
           className="w-72 space-y-2.5 p-3"
         >
-          <Option
+          <ViewOption
             checked={showDrafts}
             onChange={setShowDrafts}
             label="Draft comments"
             hint="Show your drafts inline. The comment box shows either way."
           />
-          <Option
+          <ViewOption
             checked={hideWhitespace}
             onChange={setHideWhitespace}
             label="Hide whitespace"
             hint="Like GitHub's ?w=1: changes that only touch whitespace are hidden. Applying a hunk still applies its whole change block."
           />
+          {children}
           <p className="text-2xs text-subtle">Applies to every PR.</p>
         </AnchoredPopover>
       )}
@@ -215,7 +217,8 @@ export function ViewOptions() {
   );
 }
 
-function Option({
+/** One choice of the view options popover. */
+export function ViewOption({
   checked,
   onChange,
   label,
