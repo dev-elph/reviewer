@@ -100,6 +100,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["Esc"], description: "Close the find bar" },
 
   { section: "Comment box", keys: ["⌘", "↵"], description: "Save draft / queue reply or comment" },
+  { section: "Comment box", keys: ["⌥", "⌘", "↵"], description: "On the diff: save as a private note" },
   {
     section: "Comment box",
     keys: ["⌘", "⇧", "↵"],

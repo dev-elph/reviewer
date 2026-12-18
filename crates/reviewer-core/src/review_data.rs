@@ -11,8 +11,8 @@
 //!   local override, so it reads unviewed here while that PR keeps it (story 206). Overrides
 //!   already there stay: they are part of "not viewed here";
 //! - its reopened blocks;
-//! - its unpublished drafts (and the summary of their last re-anchoring) and its outbox items
-//!   (queued replies, resolve actions and comments).
+//! - its unpublished drafts (and the summary of their last re-anchoring), its private notes
+//!   (yours and the agents') and its outbox items (queued replies, resolve actions and comments).
 //!
 //! What stays: following it (refs, revisions, the pinned revision), what came from GitHub
 //! (details, conversation, review threads), and a pending review adopted from github.com (its
@@ -42,6 +42,8 @@ pub struct ReviewData {
     pub reopened: u32,
     /// Unpublished drafts.
     pub drafts: u32,
+    /// Private notes.
+    pub notes: u32,
     /// Queued replies, resolve actions and comments.
     pub outbox: u32,
 }
@@ -101,7 +103,7 @@ impl Core {
                 let ids: Vec<&git::BlockId> = shown.iter().collect();
                 add_overrides(&tx, repository_id, number, &ids)?;
             }
-            for table in ["drafts", "draft_reanchorings", "outbox_items"] {
+            for table in ["drafts", "draft_reanchorings", "notes", "outbox_items"] {
                 tx.execute(
                     &format!(
                         "DELETE FROM {table} WHERE followed_pr_id IN
@@ -150,6 +152,7 @@ fn count(conn: &Connection, repository_id: RepositoryId, number: u64) -> Result<
         inherited: 0,
         reopened: by_pr("reopened_blocks")?,
         drafts: by_followed("drafts")?,
+        notes: by_followed("notes")?,
         outbox: by_followed("outbox_items")?,
     })
 }

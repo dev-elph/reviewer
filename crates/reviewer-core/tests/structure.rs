@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use reviewer_core::{
     Core, DiffBlockKind, DiffView, PrStructure, ReadingDirection, RepositoryId, Structure,
+    TestPlacement,
 };
 use reviewer_testkit::{rename, write};
 use support::scenario::Scenario;
@@ -41,7 +42,7 @@ impl Pr {
 
     fn structure(&self, direction: ReadingDirection) -> PrStructure {
         self.core
-            .pr_structure(self.id, self.number, direction)
+            .pr_structure(self.id, self.number, direction, TestPlacement::WithCode)
             .expect("build the structure")
     }
 
@@ -450,7 +451,12 @@ fn the_structure_is_deterministic_and_built_offline() {
     pr.s.set_offline(true);
     let fresh = pr.s.open_core();
     let rebuilt = fresh
-        .pr_structure(pr.id, pr.number, ReadingDirection::DependenciesFirst)
+        .pr_structure(
+            pr.id,
+            pr.number,
+            ReadingDirection::DependenciesFirst,
+            TestPlacement::WithCode,
+        )
         .expect("build offline");
     assert_eq!(rebuilt, first);
     assert_eq!(
@@ -460,11 +466,54 @@ fn the_structure_is_deterministic_and_built_offline() {
 }
 
 #[test]
+fn tests_are_read_next_to_their_code_or_all_last() {
+    let pr = Pr::new(
+        vec![
+            write("pay.py", "def pay(hours):\n    return hours\n"),
+            write(
+                "tests/test_pay.py",
+                "from pay import pay\n\n\ndef test_pay():\n    assert pay(1) == 1\n",
+            ),
+        ],
+        vec![
+            write("pay.py", "def pay(hours):\n    return hours * 2\n"),
+            write(
+                "tests/test_pay.py",
+                "from pay import pay\n\n\ndef test_pay():\n    assert pay(1) == 2\n",
+            ),
+        ],
+    );
+    let read = |tests: TestPlacement| {
+        pr.core
+            .pr_structure(pr.id, pr.number, ReadingDirection::DependenciesFirst, tests)
+            .expect("build the structure")
+            .structure
+    };
+    let with_code = vec![(
+        "thread: pay".to_owned(),
+        vec!["pay.py", "tests/test_pay.py"],
+    )];
+    let last = vec![
+        ("thread: pay".to_owned(), vec!["pay.py"]),
+        ("tests: Tests".to_owned(), vec!["tests/test_pay.py"]),
+    ];
+    assert_eq!(section_files(&read(TestPlacement::WithCode)), with_code);
+    assert_eq!(section_files(&read(TestPlacement::Last)), last);
+    // Each is kept on its own.
+    assert_eq!(section_files(&read(TestPlacement::WithCode)), with_code);
+}
+
+#[test]
 fn an_unfollowed_pr_has_no_structure() {
     let pr = python_pr();
     let error = pr
         .core
-        .pr_structure(pr.id, pr.number + 1, ReadingDirection::DependenciesFirst)
+        .pr_structure(
+            pr.id,
+            pr.number + 1,
+            ReadingDirection::DependenciesFirst,
+            TestPlacement::WithCode,
+        )
         .unwrap_err();
     assert_eq!(error.code(), "not_followed");
 }

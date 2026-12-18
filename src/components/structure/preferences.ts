@@ -2,7 +2,7 @@
  * The Changes tab's view choices: global preferences remembered on this Mac (spec: Viewer
  * behaviour), like every other viewer toggle. Flipping one in any PR applies to every PR.
  */
-import type { ReadingDirection } from "../../lib/core";
+import type { ReadingDirection, TestPlacement } from "../../lib/core";
 import { usePreference } from "../diff/preferences";
 
 /** Tree (the diff stream in file order) or Guided (the dependency graph's flow). */
@@ -10,6 +10,7 @@ export type ChangesMode = "tree" | "guided";
 
 const CHANGES_MODE = "viewer.changesMode";
 const READING_DIRECTION = "viewer.readingDirection";
+const TESTS_LAST = "viewer.testsLast";
 
 export function useChangesMode(): [ChangesMode, (mode: ChangesMode) => void] {
   const [value, setValue] = usePreference(CHANGES_MODE, "tree");
@@ -23,4 +24,10 @@ export function useChangesMode(): [ChangesMode, (mode: ChangesMode) => void] {
 export function useReadingDirection(): [ReadingDirection, (direction: ReadingDirection) => void] {
   const [value, setValue] = usePreference(READING_DIRECTION, "dependencies_first");
   return [value === "entry_points_first" ? "entry_points_first" : "dependencies_first", setValue];
+}
+
+/** Guided: every test in one section at the end, instead of next to the code it tests. */
+export function useTestsLast(): [TestPlacement, (last: boolean) => void] {
+  const [last, setLast] = usePreference(TESTS_LAST, false);
+  return [last ? "last" : "with_code", setLast];
 }

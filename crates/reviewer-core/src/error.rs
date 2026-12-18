@@ -119,6 +119,14 @@ pub enum CoreError {
     #[error("{message}")]
     InvalidDraft { message: String },
 
+    #[error("That note doesn't exist any more (it was deleted, or turned into a draft).")]
+    NoteNotFound,
+
+    /// A note that can't be saved as asked (no text, lines that aren't in the file, someone
+    /// else's entry…), phrased for the user.
+    #[error("{message}")]
+    InvalidNote { message: String },
+
     /// A file can't be opened in an editor (a path outside the repository, a file that isn't at
     /// the pinned head, Reviewer's worktree in an unexpected state…), phrased for the user.
     #[error("{message}")]
@@ -195,6 +203,8 @@ impl CoreError {
             Self::InvalidAssignee { .. } => "invalid_assignee",
             Self::DraftNotFound { .. } => "draft_not_found",
             Self::InvalidDraft { .. } => "invalid_draft",
+            Self::NoteNotFound => "note_not_found",
+            Self::InvalidNote { .. } => "invalid_note",
             Self::Editor { .. } => "editor",
             Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",

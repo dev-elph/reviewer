@@ -22,7 +22,7 @@
 //! - **Test globs:** the repository's extra test-file globs ([`Core::test_globs`]) on top of the
 //!   engine's built-in ones; they are part of the cache key.
 //! - **Cache.** Structures are cached per (repository, revision, noise fingerprint, test globs,
-//!   direction): a revision names fixed commits, so only the settings can change its structure.
+//!   direction, where tests are read): a revision names fixed commits, so only the settings can change its structure.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -31,7 +31,7 @@ use reviewer_git as git;
 use reviewer_structure as engine;
 use serde::Serialize;
 
-pub use reviewer_structure::{Direction as ReadingDirection, Structure};
+pub use reviewer_structure::{Direction as ReadingDirection, Structure, TestPlacement};
 
 use crate::Core;
 use crate::diff::{DiffCommits, git_error};
@@ -73,15 +73,17 @@ pub fn block_key(id: &BlockId) -> String {
 }
 
 impl Core {
-    /// The structure of a followed PR's pinned revision, read in `direction`. Works offline.
+    /// The structure of a followed PR's pinned revision, read in `direction`, with its tests
+    /// next to the code they test or last (story 255). Works offline.
     pub fn pr_structure(
         &self,
         repository_id: RepositoryId,
         number: u64,
         direction: ReadingDirection,
+        tests: TestPlacement,
     ) -> Result<PrStructure> {
         let revision = self.pinned_revision(repository_id, number)?;
-        self.structure_at(repository_id, &revision, direction)
+        self.structure_at(repository_id, &revision, direction, tests)
     }
 
     /// The structure of any revision whose commits are in the repository's clone.
@@ -90,6 +92,7 @@ impl Core {
         repository_id: RepositoryId,
         revision: &git::Revision,
         direction: ReadingDirection,
+        tests: TestPlacement,
     ) -> Result<PrStructure> {
         let noise = self.noise_rules(repository_id)?;
         let test_globs = self.test_globs(repository_id)?;
@@ -99,6 +102,7 @@ impl Core {
             noise: noise.fingerprint(),
             test_globs: test_globs.clone(),
             direction,
+            tests,
         };
         if let Some(cached) = self.structures.get(&key) {
             return Ok((*cached).clone());
@@ -118,6 +122,7 @@ impl Core {
         let options = engine::StructureOptions {
             test_globs,
             direction,
+            tests,
         };
         let structure =
             engine::build_structure(&files, &source, Some(&base), &options).map_err(|error| {
@@ -238,6 +243,7 @@ struct StructureKey {
     noise: String,
     test_globs: Vec<String>,
     direction: ReadingDirection,
+    tests: TestPlacement,
 }
 
 /// Recently built structures, most recently used last.

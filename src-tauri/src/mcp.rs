@@ -4,8 +4,8 @@
 //! - `reviewer --mcp` ([`run_bridge`]): what an agent launches. It speaks MCP on stdio and
 //!   forwards tool calls to the running app; it never opens a window or the database.
 //! - The app's socket ([`McpServer`]): served while Settings › MCP is on. Calls go to
-//!   [`Core::call_mcp_tool`]; a call that changed drafts or the outbox emits [`MCP_EVENT`] so the
-//!   UI reloads them.
+//!   [`Core::call_mcp_tool`]; a call that changed drafts, notes or the outbox emits [`MCP_EVENT`]
+//!   so the UI reloads them.
 
 use std::io;
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::identity::IDENTIFIER;
 
-/// Emitted when an agent changed drafts, the outbox or queued reactions; the UI reloads them.
+/// Emitted when an agent changed drafts, notes, the outbox or queued reactions; the UI reloads them.
 pub const MCP_EVENT: &str = "mcp-changed";
 
 /// `reviewer --mcp`: serves an agent on stdio until it closes stdin. Returns the exit code.

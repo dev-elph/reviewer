@@ -223,7 +223,8 @@ pub(super) fn load(
                 f.refs_deleted_at,
                 {new_replies},
                 {drafts}, {needing_triage},
-                d.review_status, d.author_name
+                d.review_status, d.author_name,
+                {notes}
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -238,6 +239,7 @@ pub(super) fn load(
         new_replies = crate::threads::NEW_REPLIES_SQL,
         drafts = crate::drafts::DRAFT_COUNT_SQL,
         needing_triage = crate::drafts::NEEDS_TRIAGE_COUNT_SQL,
+        notes = crate::notes::NOTE_COUNT_SQL,
     ))?;
     let rows = stmt.query_map(params![repository_id, number], followed_pr)?;
     rows.map(|row| Ok(row?)).collect()
@@ -306,6 +308,7 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
         new_replies: row.get(34)?,
         drafts,
         drafts_needing_triage: row.get(36)?,
+        notes: row.get(39)?,
         unpublished_drafts_warning: state != PrState::Open && drafts > 0,
         review_status: review_status_of(row.get(37)?),
     })

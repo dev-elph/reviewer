@@ -6,7 +6,8 @@
 mod support;
 
 use reviewer_core::{
-    Core, CurrentView, DraftTarget, NewDraft, NewOutboxItem, OutboxKind, RepositoryId, ThreadAction,
+    Core, CurrentView, DraftTarget, NewDraft, NewNote, NewOutboxItem, NoteAuthor, OutboxKind,
+    RepositoryId, ThreadAction,
 };
 use reviewer_github::fake::NewThread;
 use reviewer_github::{Author, DiffSide};
@@ -315,6 +316,98 @@ fn drafts_that_cant_be_placed_are_refused_with_a_reason() {
             .contains("doesn't exist")
     );
     assert_eq!(a.core.pull_request_drafts(a.id, a.pr).unwrap(), vec![]);
+}
+
+#[test]
+fn an_agent_explains_code_in_private_notes_and_answers_the_users() {
+    let a = Agent::new();
+    let mine = a
+        .core
+        .create_note(
+            a.id,
+            a.pr,
+            &NewNote {
+                path: APP.into(),
+                target: DraftTarget::Lines {
+                    side: DiffSide::Right,
+                    start: 22,
+                    end: 22,
+                },
+                body: "Who closes the connection?".into(),
+            },
+            NoteAuthor::You,
+        )
+        .unwrap();
+
+    let created = a.ok(
+        "create_note",
+        a.pr_args(json!({
+            "path": APP, "start_line": 20, "end_line": 21, "body": "Every read now goes through here."
+        })),
+    );
+    let created = &created["note"];
+    assert_eq!(
+        (
+            &created["side"],
+            &created["start_line"],
+            &created["end_line"]
+        ),
+        (&json!("RIGHT"), &json!(20), &json!(21))
+    );
+    assert_eq!(created["entries"][0]["author"], "agent");
+    a.ok(
+        "create_note",
+        a.pr_args(json!({ "path": APP, "body": "Read this file first." })),
+    );
+
+    a.ok(
+        "reply_to_note",
+        json!({ "note_id": mine.id.0, "body": "The pool does." }),
+    );
+    let listed = a.ok("list_notes", a.pr_args(json!({})));
+    assert_eq!(listed["pinned_head"], a.s.fx.pr_head(a.pr));
+    let notes = listed["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 3);
+    assert_eq!(notes[0]["end_line"], Value::Null, "the whole file's first");
+    let entries = notes[2]["entries"].as_array().unwrap();
+    assert_eq!(
+        (&entries[0]["author"], &entries[1]["author"]),
+        (&json!("user"), &json!("agent"))
+    );
+    assert_eq!(entries[1]["body"], "The pool does.");
+    assert!(notes[2].get("not_placed").is_none());
+
+    // It changes and deletes what agents wrote, never the user's words.
+    let (users, agents) = (&entries[0]["id"], &entries[1]["id"]);
+    a.ok(
+        "update_note",
+        json!({ "entry_id": agents, "body": "The pool does, in close()." }),
+    );
+    for (tool, args) in [
+        ("update_note", json!({ "entry_id": users, "body": "x" })),
+        ("delete_note", json!({ "entry_id": users })),
+    ] {
+        let refused = a.call(tool, args).unwrap_err();
+        assert!(refused.contains("wrote that"), "{refused}");
+    }
+    let note = a.core.note(mine.id).unwrap();
+    assert_eq!(note.entries[0].body, "Who closes the connection?");
+    assert_eq!(note.entries[1].body, "The pool does, in close().");
+
+    let left = a.ok("delete_note", json!({ "entry_id": agents }));
+    assert_eq!(left["note"]["entries"].as_array().unwrap().len(), 1);
+    let emptied = a.ok(
+        "delete_note",
+        json!({ "entry_id": created["entries"][0]["id"] }),
+    );
+    assert_eq!(emptied["note"], Value::Null);
+    assert_eq!(a.core.pull_request_notes(a.id, a.pr).unwrap().len(), 2);
+
+    // Notes are no drafts, and nothing to send.
+    let pr = a.ok("get_pull_request", a.pr_args(json!({})));
+    assert_eq!((&pr["notes"], &pr["drafts"]), (&json!(2), &json!(0)));
+    assert!(a.core.pull_request_drafts(a.id, a.pr).unwrap().is_empty());
+    a.assert_nothing_written_to_github();
 }
 
 #[test]

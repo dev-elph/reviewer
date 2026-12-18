@@ -2,11 +2,13 @@
  * The drafts panel (spec: user story 56): every pending draft on every followed PR, grouped by
  * PR, to read, edit, delete, or jump to in its diff. It opens beside the main view from a PR's
  * header ("Drafts (N)"), the sidebar footer, or `⌘⇧D` (which also closes it, as does `Esc`).
+ * Private notes follow the drafts (`../notes/NotesSection.tsx`).
  */
 import { useWindowWidth } from "../useWidth";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { FollowedPr, PullRequestDrafts, RepositoryId } from "../../lib/core";
+import { NotesSection } from "../notes/NotesSection";
 import { OutboxSection } from "../outbox/OutboxList";
 import { openDraftTriage } from "../triage/store";
 import { IconButton, Kbd } from "../ui";
@@ -240,6 +242,7 @@ function DraftsPanel({
             );
           })
         )}
+        <NotesSection followed={followed} onOpenPr={onOpenPr} />
       </div>
     </aside>
   );

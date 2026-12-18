@@ -52,7 +52,7 @@ import { DiffStream, type HostRow } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
 import { ONE_HUNK_AT_A_TIME, usePreference } from "../diff/preferences";
 import { codeLinksOf, type CodeLinks } from "../diff/codeLinks";
-import { ToolbarIconButton } from "../diff/toolbarControls";
+import { ToolbarIconButton, ViewOption } from "../diff/toolbarControls";
 import {
   HIDE_WHITESPACE,
   KeyHints,
@@ -90,7 +90,7 @@ import {
   type StructureRow,
 } from "./model";
 import { cycleMates, nodeName } from "./nodes";
-import { useReadingDirection } from "./preferences";
+import { useReadingDirection, useTestsLast } from "./preferences";
 
 /**
  * Reading direction, one button that flips it: dependencies first reads each thread upwards
@@ -175,6 +175,7 @@ export function GuidedView({
   const [attempt, setAttempt] = useState(0);
   const [hideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [direction, setDirection] = useReadingDirection();
+  const [tests, setTestsLast] = useTestsLast();
   // The depth rail replaces the file tree, so one toggle shows either.
   const panel = useViewerPanel(active);
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
@@ -192,7 +193,7 @@ export function GuidedView({
       })
       .then(async (view) => {
         const [built, review] = await Promise.all([
-          core.prStructure(repositoryId, number, direction),
+          core.prStructure(repositoryId, number, direction, tests),
           core.reviewState(repositoryId, number),
         ]);
         return { view, built, review };
@@ -214,7 +215,7 @@ export function GuidedView({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, number, commitsKey, hideWhitespace, direction, attempt, noiseVersion]);
+  }, [repositoryId, number, commitsKey, hideWhitespace, direction, tests, attempt, noiseVersion]);
 
   const view = load.state === "ready" ? load.view : null;
   const onViewChangeRef = useRef(onViewChange);
@@ -235,6 +236,14 @@ export function GuidedView({
           onToggle: panel.toggle,
         }}
         viewedFold={load.state === "ready" ? viewedFold : null}
+        viewOptions={
+          <ViewOption
+            checked={tests === "last"}
+            onChange={setTestsLast}
+            label="Tests last"
+            hint="Guided: every test in one section at the end, instead of next to the code it tests."
+          />
+        }
       >
         {toolbarExtras}
         <DirectionToggle direction={direction} onChange={setDirection} />
@@ -253,7 +262,7 @@ export function GuidedView({
         <Centered>No changes: the branches point at the same content.</Centered>
       ) : (
         <LoadedStructure
-          key={`${commitsKey}:${load.view.options.ignoreWhitespace}:${direction}`}
+          key={`${commitsKey}:${load.view.options.ignoreWhitespace}:${direction}:${tests}`}
           repositoryId={repositoryId}
           number={number}
           view={load.view}

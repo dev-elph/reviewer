@@ -6,7 +6,7 @@
 //! stay applied whatever happened to their line numbers or context, blocks that reworked an
 //! applied block **reopen** with the text applied back then (to show what changed since), and the
 //! rest are new. It also re-anchors the PR's drafts (see `drafts::triage`): carried drafts move
-//! with the review, the rest wait for triage. Everything comes from the clone, so moving works
+//! with the review, the rest wait for triage; notes move along. Everything comes from the clone, so moving works
 //! offline.
 //!
 //! What else follows the pinned revision hooks into [`Core::pinned_revision_moved`].
@@ -132,6 +132,7 @@ impl Core {
     ///
     /// - Ticket 13 (editor launcher): the PR's managed worktree, if it has one, moves to
     ///   `to.head_oid` (best effort; see `crate::editor`).
+    /// - Notes (story 260) go along with the code they are on (best effort; see `crate::notes`).
     /// - Ticket 16 (re-anchoring): every draft of the PR that isn't on `to` is re-anchored onto
     ///   it (best effort; see `crate::drafts`). Returns what that did, for the move summary.
     fn pinned_revision_moved(
@@ -142,6 +143,7 @@ impl Core {
         to: &RevisionInfo,
     ) -> DraftsReanchored {
         self.managed_worktree_follows(repository_id, number, &to.head_oid);
+        self.reanchor_notes_after_move(repository_id, number, to);
         self.reanchor_drafts_after_move(repository_id, number, from, to)
     }
 }

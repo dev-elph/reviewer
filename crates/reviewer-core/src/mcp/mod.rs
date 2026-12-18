@@ -5,9 +5,10 @@
 //! MCP; every call comes here, to [`Core::call_mcp_tool`], which answers it with the same core
 //! methods the UI uses. Agents read where the review stands (followed PRs with their local
 //! folders, the pinned revision's commits and refs, what the user has open, threads, the
-//! conversation, drafts, the outbox) and write only what stays here: drafts, queued replies and
-//! queued reactions, by id. Nothing reaches GitHub (story 247): no tool publishes, adds to the
-//! pending review, sends now or resolves.
+//! conversation, drafts, the outbox, notes) and write only what stays here: drafts, queued replies
+//! and queued reactions, by id, and private notes ([`crate::notes`]), where they change only what
+//! an agent wrote. Nothing reaches GitHub (story 247): no tool publishes, adds to the pending
+//! review, sends now or resolves.
 //!
 //! - **Current view** (story 241): the UI reports the PR, tab and focused lines when they change
 //!   ([`Core::set_current_view`]); it is kept in memory only.

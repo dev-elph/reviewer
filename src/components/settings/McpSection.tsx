@@ -1,7 +1,8 @@
 /**
  * Settings › MCP (stories 239–249): lets coding agents (Claude Code, Codex, Antigravity, any MCP
- * client) read where a review stands and leave drafts, queued replies and reactions. The switch
- * starts or stops the socket the app serves; the snippets register Reviewer with each agent.
+ * client) read where a review stands and leave drafts, private notes, queued replies and
+ * reactions. The switch starts or stops the socket the app serves; the snippets register Reviewer
+ * with each agent.
  * Nothing an agent does reaches GitHub.
  */
 import { useEffect, useState } from "react";
@@ -53,7 +54,7 @@ export function McpSection() {
           MCP
         </h2>
         <p className="mt-1 max-w-3xl text-muted">
-          <RichText text="Coding agents such as Claude Code, Codex and Antigravity can connect to Reviewer over MCP. They see the PRs you follow (with the local folder and the commits of the revision you review), what you have open, the threads, your drafts and your outbox, and they can add, edit and delete drafts, draft replies and reactions. Nothing an agent does reaches GitHub: you publish. Agents read the code from the repository themselves." />
+          <RichText text="Coding agents such as Claude Code, Codex and Antigravity can connect to Reviewer over MCP. They see the PRs you follow (with the local folder and the commits of the revision you review), what you have open, the threads, your drafts, your notes and your outbox. They can add, edit and delete drafts, draft replies and reactions, and leave you private notes on the code or answer yours. Nothing an agent does reaches GitHub: you publish. Agents read the code from the repository themselves." />
         </p>
       </div>
 

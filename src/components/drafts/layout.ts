@@ -18,12 +18,14 @@
  *   card names its line;
  * - the comment box goes where a draft on its target would, after any drafts already there;
  * - existing review threads (ticket 14, inserted before) come first: drafts and the box go
- *   after the threads of their line.
+ *   after the threads of their line;
+ * - private notes go where a draft on their lines would, after the drafts there: on a line or
+ *   file that also has a thread or a draft, the note shows right under it.
  *
  * Collapsed files (by hand, or fully applied) show no comments, like the rest of their content;
  * their header counts the drafts instead, and opening a box on one expands it first.
  */
-import type { DiffFile, Draft, DraftTarget } from "../../lib/core";
+import type { DiffFile, Draft, DraftTarget, Note } from "../../lib/core";
 import type { Row, StreamModel } from "../diff/model";
 import { LinePlacer, type Side } from "../diff/placement";
 
@@ -45,15 +47,19 @@ export interface ComposerState {
 export type CommentItem =
   /** A saved draft; `stale` when it was written on another revision than the one shown. */
   | { kind: "draft"; draft: Draft; stale: boolean }
+  /** A private note; `stale` when it isn't on the revision shown. */
+  | { kind: "note"; note: Note; stale: boolean }
   | { kind: "composer"; composer: ComposerState }
-  /** Drafts on removed lines that an applied block hides, marked on their hunk. */
-  | { kind: "hidden"; hunk: number; drafts: Draft[] };
+  /** Drafts and notes on removed lines that an applied block hides, marked on their hunk. */
+  | { kind: "hidden"; hunk: number; drafts: Draft[]; notes: Note[] };
 
 export type DraftRow = Extract<Row, { type: "draft" }>;
 
 export interface DraftLayout {
   /** The drafts to show inline (none when "Show drafts" is off). */
   drafts: readonly Draft[];
+  /** The notes to show inline (none when "Show notes" is off). */
+  notes: readonly Note[];
   composer: ComposerState | null;
   /** The head commit of the revision shown. */
   head: string;
@@ -67,7 +73,7 @@ export interface DraftLayout {
  * there is nothing to insert. */
 export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftLayout): StreamModel {
   const { rows, fileRows, stops } = model;
-  if (layout.drafts.length === 0 && !layout.composer) return model;
+  if (layout.drafts.length === 0 && layout.notes.length === 0 && !layout.composer) return model;
   const placer = new LinePlacer(model, files, layout.collapsed);
 
   /** Items to insert after an (original) row index. Existing review threads (ticket 14) stay
@@ -80,21 +86,27 @@ export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftL
     if (list) list.push(item);
     else after.set(row, [item]);
   };
-  /** Per hunk header row: the drafts its applied blocks hide. */
-  const hidden = new Map<number, { hunk: number; drafts: Draft[] }>();
+  /** Per hunk header row: the drafts and notes its applied blocks hide. */
+  const hidden = new Map<number, { hunk: number; drafts: Draft[]; notes: Note[] }>();
 
   // What goes below a header first (file-level drafts, drafts from another revision, a box on
-  // the file), then what goes on lines, in the core's order: drafts, then the box.
+  // the file), then what goes on lines, in the core's order: drafts, notes, then the box.
   const lines: { path: string; side: Side; line: number; item: CommentItem; only?: number }[] = [];
-  for (const draft of layout.drafts) {
-    const stale = draft.headOid !== layout.head;
-    const item: CommentItem = { kind: "draft", draft, stale };
-    if (stale || draft.side === null || draft.endLine === null) {
-      const top = placer.top(draft.path);
+  const place = (on: Draft | Note, stale: boolean, item: CommentItem) => {
+    if (stale || on.side === null || on.endLine === null) {
+      const top = placer.top(on.path);
       if (top) insertAfter(top.row, item);
     } else {
-      lines.push({ path: draft.path, side: draft.side, line: draft.endLine, item });
+      lines.push({ path: on.path, side: on.side, line: on.endLine, item });
     }
+  };
+  for (const draft of layout.drafts) {
+    const stale = draft.headOid !== layout.head;
+    place(draft, stale, { kind: "draft", draft, stale });
+  }
+  for (const note of layout.notes) {
+    const stale = !note.placed || note.headOid !== layout.head;
+    place(note, stale, { kind: "note", note, stale });
   }
   const { composer } = layout;
   if (composer && placer.shows(composer.file)) {
@@ -112,17 +124,18 @@ export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftL
     }
   }
   for (const { path, side, line, item, only } of lines) {
-    const placed = placer.line(path, side, line, item.kind === "draft", only);
+    const placed = placer.line(path, side, line, item.kind !== "composer", only);
     if (!placed) continue;
     if (placed.kind === "row") {
       insertAfter(placed.row, item);
-    } else if (item.kind === "draft") {
-      const entry = hidden.get(placed.row);
-      if (entry) entry.drafts.push(item.draft);
-      else hidden.set(placed.row, { hunk: placed.hunk, drafts: [item.draft] });
+    } else {
+      const entry = hidden.get(placed.row) ?? { hunk: placed.hunk, drafts: [], notes: [] };
+      if (item.kind === "draft") entry.drafts.push(item.draft);
+      else if (item.kind === "note") entry.notes.push(item.note);
+      hidden.set(placed.row, entry);
     }
   }
-  for (const [row, { hunk, drafts }] of hidden) insertAfter(row, { kind: "hidden", hunk, drafts });
+  for (const [row, entry] of hidden) insertAfter(row, { kind: "hidden", ...entry });
   if (after.size === 0) return model;
 
   const out: Row[] = [];
@@ -145,6 +158,8 @@ function keyOf(file: number, item: CommentItem): string {
   switch (item.kind) {
     case "draft":
       return `${file}d${item.draft.id}`;
+    case "note":
+      return `${file}dn${item.note.id}`;
     case "composer":
       return `${file}dc`;
     case "hidden":

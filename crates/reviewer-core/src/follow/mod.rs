@@ -84,6 +84,8 @@ pub struct FollowedPr {
     /// Drafts waiting for triage after the review moved to another revision: the "Resume triage
     /// (N)" entry (see [`Core::draft_triage`]).
     pub drafts_needing_triage: u32,
+    /// Private notes on the PR (see [`crate::notes`]): unfollowing it deletes them.
+    pub notes: u32,
     /// Merged or closed with unpublished drafts: the warning in the list and the PR header, so
     /// the work isn't lost unnoticed.
     pub unpublished_drafts_warning: bool,

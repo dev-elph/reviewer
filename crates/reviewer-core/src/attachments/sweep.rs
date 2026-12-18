@@ -2,8 +2,8 @@
 //! cache doesn't grow for as long as Reviewer is used.
 //!
 //! What stays is what's linked from what this machine keeps of the followed PRs (their
-//! descriptions, reviews, conversation and thread comments, and your drafts, outbox items and
-//! adopted review summaries), and every file put into a comment box of a followed PR (a box may
+//! descriptions, reviews, conversation and thread comments, and your drafts, notes, outbox items
+//! and adopted review summaries), and every file put into a comment box of a followed PR (a box may
 //! hold one that isn't saved anywhere yet), with GitHub's copy once it's uploaded. The rest —
 //! the attachments of PRs no longer followed, of comments edited since, and what was recorded
 //! about files never downloaded — is forgotten, its file deleted. Files in the folder that the
@@ -117,6 +117,7 @@ fn linked_keys(conn: &Connection) -> Result<HashSet<String>> {
         .collect();
     for sql in [
         "SELECT body FROM drafts",
+        "SELECT body FROM note_entries",
         "SELECT body FROM outbox_items WHERE body IS NOT NULL",
         "SELECT body FROM adopted_reviews",
     ] {

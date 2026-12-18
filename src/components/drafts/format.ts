@@ -13,10 +13,18 @@ export function describeLines(side: DiffSide, start: number, end: number): strin
 
 /** Where a draft sits, as its card's title: "Line 21", "Old lines 30–31", "File comment". */
 export function draftLocation(draft: Draft): string {
-  if (draft.side === null || draft.startLine === null || draft.endLine === null) {
-    return "File comment";
-  }
-  const text = describeLines(draft.side, draft.startLine, draft.endLine);
+  return placeName(draft.side, draft.startLine, draft.endLine, "File comment");
+}
+
+/** A place as a card's title: "Line 21", "Old lines 30–31", or `file` for a whole file. */
+export function placeName(
+  side: DiffSide | null,
+  start: number | null,
+  end: number | null,
+  file: string,
+): string {
+  if (side === null || start === null || end === null) return file;
+  const text = describeLines(side, start, end);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

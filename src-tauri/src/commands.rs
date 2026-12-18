@@ -24,10 +24,11 @@ use reviewer_core::{
 };
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{DraftTriage, TriageAction};
+use reviewer_core::{NewNote, Note, NoteAuthor, NoteEntryId, NoteId, PullRequestNotes};
 use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
-use reviewer_core::{PrStructure, ReadingDirection};
+use reviewer_core::{PrStructure, ReadingDirection, TestPlacement};
 use reviewer_core::{PublishRequest, PublishedReview};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -787,9 +788,15 @@ pub async fn pr_structure(
     repository_id: RepositoryId,
     number: u64,
     direction: Option<ReadingDirection>,
+    tests: Option<TestPlacement>,
 ) -> Result<PrStructure, ErrorMessage> {
     with_core(app, move |core| {
-        core.pr_structure(repository_id, number, direction.unwrap_or_default())
+        core.pr_structure(
+            repository_id,
+            number,
+            direction.unwrap_or_default(),
+            tests.unwrap_or_default(),
+        )
     })
     .await
 }
@@ -936,6 +943,76 @@ pub async fn pull_request_drafts(
 #[tauri::command]
 pub async fn list_drafts(app: AppHandle) -> Result<Vec<PullRequestDrafts>, ErrorMessage> {
     with_core(app, |core| core.list_drafts()).await
+}
+
+// ─── Notes (stories 256–262) ────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn create_note(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    note: NewNote,
+) -> Result<Note, ErrorMessage> {
+    with_core(app, move |core| {
+        core.create_note(repository_id, number, &note, NoteAuthor::You)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reply_to_note(app: AppHandle, id: NoteId, body: String) -> Result<Note, ErrorMessage> {
+    with_core(app, move |core| {
+        core.reply_to_note(id, &body, NoteAuthor::You)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_note_entry(
+    app: AppHandle,
+    id: NoteEntryId,
+    body: String,
+) -> Result<Note, ErrorMessage> {
+    with_core(app, move |core| {
+        core.update_note_entry(id, &body, NoteAuthor::You)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_note_entry(
+    app: AppHandle,
+    id: NoteEntryId,
+) -> Result<Option<Note>, ErrorMessage> {
+    with_core(app, move |core| core.delete_note_entry(id)).await
+}
+
+#[tauri::command]
+pub async fn pull_request_notes(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Vec<Note>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pull_request_notes(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_notes(app: AppHandle) -> Result<Vec<PullRequestNotes>, ErrorMessage> {
+    with_core(app, |core| core.list_notes()).await
+}
+
+#[tauri::command]
+pub async fn note_entry_to_draft(app: AppHandle, id: NoteEntryId) -> Result<Draft, ErrorMessage> {
+    with_core(app, move |core| core.note_entry_to_draft(id)).await
+}
+
+#[tauri::command]
+pub async fn draft_to_note(app: AppHandle, id: DraftId) -> Result<Note, ErrorMessage> {
+    with_core(app, move |core| core.draft_to_note(id)).await
 }
 
 // ─── Draft triage (ticket 16) ───────────────────────────────────────────────
