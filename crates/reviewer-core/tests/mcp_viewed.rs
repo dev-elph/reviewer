@@ -7,7 +7,7 @@ mod support;
 
 use reviewer_core::{AppliedBy, AppliedState, BlockId, Core, RepositoryId, ReviewState};
 use reviewer_mcp::ToolCall;
-use reviewer_testkit::write;
+use reviewer_testkit::{Change, write};
 use serde_json::{Value, json};
 use support::scenario::Scenario;
 
@@ -73,6 +73,19 @@ impl Migration {
                 })
                 .collect(),
         );
+        Self::follow(s)
+    }
+
+    /// A followed PR that changes `base`'s files into `feature`'s.
+    fn with(base: Vec<Change>, feature: Vec<Change>) -> Self {
+        let s = Scenario::new();
+        s.fx.commit("main", "base", base);
+        s.fx.create_branch("feature", "main");
+        s.fx.commit("feature", "feature", feature);
+        Self::follow(s)
+    }
+
+    fn follow(s: Scenario) -> Self {
         let pr = s.fx.open_pr("feature", "main");
         s.publish(pr);
         let (core, id) = s.core_with_repository();
@@ -362,4 +375,86 @@ fn marking_viewed_needs_a_short_reason() {
         .unwrap_err();
     assert!(empty.contains("blocks is empty"), "{empty}");
     assert!(m.state().applied.is_empty());
+}
+
+#[test]
+fn the_tests_are_what_guided_calls_tests_and_marked_in_one_call() {
+    let files = |change: &str| {
+        vec![
+            write(
+                "errors/not_found.py",
+                format!("class NotFound:\n    code = {change}\n"),
+            ),
+            write(
+                "tests/test_errors.py",
+                format!("def test_code():\n    assert {change}\n"),
+            ),
+            // A test file only by this repository's own glob.
+            write("seed/users.py", format!("USERS = {change}\n")),
+        ]
+    };
+    let m = Migration::with(files("1"), files("2"));
+    m.core
+        .set_test_settings(m.id, vec!["seed/**".to_owned()])
+        .unwrap();
+
+    let tests = m.blocks(json!({ "tests": true }));
+    let paths: Vec<&str> = tests
+        .iter()
+        .map(|block| block["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["seed/users.py", "tests/test_errors.py"]);
+    assert!(tests.iter().all(|block| block["test"] == true));
+    let code = m.blocks(json!({ "tests": false }));
+    assert_eq!(code.len(), 1);
+    assert!(code[0].get("test").is_none(), "{}", code[0]);
+
+    // "Mark the tests viewed": one call, no ids.
+    let marked = m.ok(
+        "set_viewed",
+        m.pr_args(json!({ "tests": true, "viewed": true, "reason": "Tests" })),
+    );
+    assert_eq!(
+        (marked["chosen"].clone(), marked["marked"].clone()),
+        (json!(2), json!(2))
+    );
+    let state = m.state();
+    assert_eq!(state.applied.len(), 2);
+    assert!(
+        state
+            .applied
+            .iter()
+            .all(|block| block.source.by == AppliedBy::Agent
+                && block.source.reason.as_deref() == Some("Tests")
+                && block.id.path != "errors/not_found.py")
+    );
+
+    // Chosen by path, and taken back the same way.
+    let unmarked = m.ok(
+        "set_viewed",
+        m.pr_args(json!({ "path": "seed/", "viewed": false })),
+    );
+    assert_eq!(
+        (unmarked["chosen"].clone(), unmarked["unmarked"].clone()),
+        (json!(1), json!(1))
+    );
+    assert_eq!(m.state().applied.len(), 1);
+
+    let both = m
+        .call(
+            "set_viewed",
+            m.pr_args(
+                json!({ "blocks": [ids(&code)[0]], "tests": true, "viewed": true, "reason": "x" }),
+            ),
+        )
+        .unwrap_err();
+    assert!(both.contains("not both"), "{both}");
+    let neither = m
+        .call(
+            "set_viewed",
+            m.pr_args(json!({ "viewed": true, "reason": "x" })),
+        )
+        .unwrap_err();
+    assert!(neither.contains("tests: true"), "{neither}");
+    assert_eq!(m.s.github.write_operations(), vec![]);
 }

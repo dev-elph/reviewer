@@ -631,7 +631,7 @@ fn reaction_content(name: &str) -> std::result::Result<ReactionContent, String> 
 pub(super) struct Args<'a>(&'a Value);
 
 impl Args<'_> {
-    fn field(&self, key: &str) -> Option<&Value> {
+    pub(super) fn field(&self, key: &str) -> Option<&Value> {
         self.0.get(key).filter(|value| !value.is_null())
     }
 
@@ -725,6 +725,17 @@ impl Args<'_> {
                 .map(Some)
                 .ok_or_else(|| format!("{key} must be a whole number from 1 to {max}.")),
         }
+    }
+
+    /// A non-empty list of strings, if given.
+    pub(super) fn optional_strings(
+        &self,
+        key: &str,
+    ) -> std::result::Result<Option<Vec<&str>>, String> {
+        if self.field(key).is_none() {
+            return Ok(None);
+        }
+        self.strings(key).map(Some)
     }
 
     /// A non-empty list of strings.

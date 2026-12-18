@@ -7,6 +7,10 @@
 //! is of the block's removed and added lines, so an id names the same lines in any revision, and
 //! one the pinned revision doesn't have is simply not found. Pages run in diff order; a cursor
 //! carries the pinned head, so paging across a move to another revision starts again.
+//!
+//! Tests are what Guided calls tests ([`reviewer_structure::TestMatcher`]: the built-in globs and
+//! the repository's own), so "mark the tests viewed" chooses the same files Tests last puts at the
+//! end. `set_viewed` can choose blocks that way (tests, a path) instead of by id.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,8 +18,11 @@ use reviewer_git as git;
 use reviewer_git::{BlockId, BlockKind};
 use serde_json::{Value, json};
 
+use reviewer_structure::TestMatcher;
+
 use super::tools::{Args, Outcome, core_error};
 use crate::Core;
+use crate::registry::RepositoryId;
 use crate::review_state::{AppliedBy, AppliedSource, ReviewProgress};
 
 /// Blocks with more lines than this come without their text.
@@ -30,13 +37,36 @@ const PAGE_BYTES: usize = 40_000;
 const REASON_CHARS: usize = 120;
 /// The shortest hash prefix an id may carry.
 const HASH_PREFIX: usize = 8;
+/// The most ids `set_viewed` lists back (the user's own blocks it left alone).
+const LISTED_IDS: usize = 50;
+
+/// Which files the arguments choose: under a path, tests or not.
+struct Files<'a> {
+    path: Option<&'a str>,
+    tests: Option<bool>,
+    matcher: Option<TestMatcher>,
+}
+
+impl Files<'_> {
+    fn is_test(&self, path: &str) -> bool {
+        self.matcher
+            .as_ref()
+            .is_some_and(|matcher| matcher.is_test(path))
+    }
+
+    fn choose(&self, file: &git::FileDiff) -> bool {
+        let path = file.path();
+        self.path.is_none_or(|prefix| path.starts_with(prefix))
+            && self.tests.is_none_or(|tests| tests == self.is_test(path))
+    }
+}
 
 impl Core {
     pub(super) fn tool_list_change_blocks(&self, args: &Args) -> Outcome {
         let (repository, followed) = self.named_pr(args)?;
         let number = followed.number;
         let head = followed.pinned_revision.head_oid.clone();
-        let path = args.optional_string("path")?;
+        let files = self.files(repository.id, args)?;
         let only = args.optional_bool("viewed")?;
         let limit = args
             .optional_count("limit", MAX_PAGE_BLOCKS)?
@@ -70,14 +100,17 @@ impl Core {
             .iter()
             .flat_map(|file| file.blocks.iter().map(move |block| (file, block)));
         for (index, (file, block)) in all.enumerate().skip(start) {
-            if path.is_some_and(|path| !file.path().starts_with(path)) {
+            if !files.choose(file) {
                 continue;
             }
             let source = viewed.get(&block.id).copied();
             if only.is_some_and(|only| only != source.is_some()) {
                 continue;
             }
-            let value = block_value(file, block, number, source, reopened.contains(&block.id));
+            let mut value = block_value(file, block, number, source, reopened.contains(&block.id));
+            if files.is_test(file.path()) {
+                value["test"] = json!(true);
+            }
             let size = value.to_string().len();
             if !blocks.is_empty() && (blocks.len() >= limit || bytes + size > PAGE_BYTES) {
                 next = Some(cursor(&head, index));
@@ -100,7 +133,23 @@ impl Core {
     pub(super) fn tool_set_viewed(&self, args: &Args) -> Outcome {
         let (repository, followed) = self.named_pr(args)?;
         let number = followed.number;
-        let ids = args.strings("blocks")?;
+        let ids = match args.optional_strings("blocks")? {
+            Some(_) if args.optional_string("path")?.is_some() || args.field("tests").is_some() => {
+                return Err(
+                    "Give blocks (ids), or tests and path to choose them, not both.".to_owned(),
+                );
+            }
+            Some(ids) => Some(ids),
+            None if args.optional_string("path")?.is_none() && args.field("tests").is_none() => {
+                return Err(
+                    "Give blocks (ids from list_change_blocks), or tests: true and/or a \
+                            path to choose every block of those files."
+                        .to_owned(),
+                );
+            }
+            None => None,
+        };
+        let files = self.files(repository.id, args)?;
         let viewed = args.bool("viewed")?;
         let reason = args.optional_string("reason")?.map(str::trim);
         if viewed {
@@ -140,13 +189,26 @@ impl Core {
 
         let mut found: Vec<BlockId> = Vec::new();
         let mut not_found: Vec<&str> = Vec::new();
-        for id in ids {
-            match resolve(&diff, id) {
-                Some(block) if !found.contains(block) => found.push(block.clone()),
-                Some(_) => {}
-                None => not_found.push(id),
+        match &ids {
+            Some(ids) => {
+                for id in ids {
+                    match resolve(&diff, id) {
+                        Some(block) if !found.contains(block) => found.push(block.clone()),
+                        Some(_) => {}
+                        None => not_found.push(id),
+                    }
+                }
+            }
+            None => {
+                found = diff
+                    .files
+                    .iter()
+                    .filter(|file| files.choose(file))
+                    .flat_map(|file| file.blocks.iter().map(|block| block.id.clone()))
+                    .collect();
             }
         }
+        let chosen = found.len();
 
         let mut answer = if viewed {
             let (already, marked): (Vec<BlockId>, Vec<BlockId>) =
@@ -159,6 +221,7 @@ impl Core {
                     .progress
             };
             json!({
+                "chosen": chosen,
                 "marked": marked.len(),
                 "already_viewed": already.len(),
                 "progress": progress(&after),
@@ -182,14 +245,17 @@ impl Core {
                     .progress
             };
             let mut answer = json!({
+                "chosen": chosen,
                 "unmarked": unmarked.len(),
                 "not_viewed": not_viewed,
                 "progress": progress(&after),
             });
             if !users.is_empty() {
+                answer["left_viewed_by_user"] = json!(users.len());
+                users.truncate(LISTED_IDS);
                 answer["viewed_by_user"] = json!(users);
                 answer["note"] = json!(
-                    "The user marked the blocks in viewed_by_user viewed themselves: only they unmark them."
+                    "The user marked the blocks in viewed_by_user viewed themselves (left_viewed_by_user in all): only they unmark them."
                 );
             }
             answer
@@ -203,6 +269,20 @@ impl Core {
             }
         }
         Ok(answer)
+    }
+
+    /// The files `path` and `tests` choose. Tests are recognised as Guided does.
+    fn files<'a>(&self, repository_id: RepositoryId, args: &'a Args) -> Result<Files<'a>, String> {
+        let path = args.optional_string("path")?;
+        let tests = args.optional_bool("tests")?;
+        let globs = self.test_globs(repository_id).map_err(core_error)?;
+        // A glob the settings refused never gets saved; without a matcher nothing is a test.
+        let matcher = TestMatcher::new(&globs).ok();
+        Ok(Files {
+            path,
+            tests,
+            matcher,
+        })
     }
 }
 

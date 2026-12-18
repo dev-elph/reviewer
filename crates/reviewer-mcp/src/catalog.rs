@@ -240,20 +240,24 @@ impl Tool {
                  merge_base, new side at head), whether it is viewed and by whom (the user, or an \
                  agent with its reason), and its text: the removed lines (-), then the added ones \
                  (+). Blocks over 40 lines and whole-file changes (binary, renamed only, generated) \
-                 come without text (truncated): read them from the repository. Filter by path (a \
-                 file, or a folder such as src/errors/) and by viewed. Long lists come in pages: \
-                 pass next_cursor back as cursor."
+                 come without text (truncated): read them from the repository. Blocks of test \
+                 files are marked test: true, as Reviewer recognises tests (common conventions \
+                 plus the repository's own globs, as in its Guided view). Filter by path (a file, \
+                 or a folder such as src/errors/), by tests and by viewed. Long lists come in \
+                 pages: pass next_cursor back as cursor."
             }
             Tool::SetViewed => {
-                "Marks change blocks viewed for the user (or not viewed), by their ids from \
-                 list_change_blocks. Only when the user asks, for changes they described (a rename \
-                 repeated across files, say): a viewed block reads as plain resulting code, so they \
-                 won't read it. Give a short reason they'll recognise (\"GenesisError → \
-                 DomainError\"): Reviewer shows it on those blocks, marked as an agent's, and the \
-                 user can unmark the batch by it. Blocks already viewed stay as they are. viewed: \
-                 false unmarks only what an agent marked; the user's own stay viewed. Ids the \
-                 pinned revision doesn't have (the user moved to another) come back as not_found. \
-                 Nothing reaches GitHub."
+                "Marks change blocks viewed for the user (or not viewed): by their ids from \
+                 list_change_blocks, or every block of the files that tests and/or path choose \
+                 (tests: true is every test file, as Reviewer recognises tests; \"mark the tests \
+                 viewed\" is one call). Only when the user asks, for changes they described (a \
+                 rename repeated across files, the tests): a viewed block reads as plain resulting \
+                 code, so they won't read it. Give a short reason they'll recognise \
+                 (\"GenesisError → DomainError\", \"Tests\"): Reviewer shows it on those blocks, \
+                 marked as an agent's, and the user can unmark the batch by it. Blocks already \
+                 viewed stay as they are. viewed: false unmarks only what an agent marked; the \
+                 user's own stay viewed. Ids the pinned revision doesn't have (the user moved to \
+                 another) come back as not_found. Nothing reaches GitHub."
             }
         }
     }
@@ -366,6 +370,7 @@ impl Tool {
             }),
             Tool::ListChangeBlocks => pr(json!({
                 "path": { "type": "string", "description": "Only files whose path starts with this: a file, or a folder such as src/errors/.", "optional": true },
+                "tests": { "type": "boolean", "description": "Only test files (true) or only the others (false).", "optional": true },
                 "viewed": { "type": "boolean", "description": "Only viewed blocks (true) or only blocks not viewed yet (false).", "optional": true },
                 "cursor": { "type": "string", "description": "next_cursor from the previous page.", "optional": true },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Most blocks in a page (200 if left out); a page also ends before its text gets long.", "optional": true }
@@ -375,8 +380,11 @@ impl Tool {
                     "type": "array",
                     "items": { "type": "string" },
                     "minItems": 1,
-                    "description": "Block ids from list_change_blocks."
+                    "description": "Block ids from list_change_blocks. Or leave out and choose files with tests and/or path.",
+                    "optional": true
                 },
+                "tests": { "type": "boolean", "description": "Instead of ids: every block of test files (true) or of the other files (false).", "optional": true },
+                "path": { "type": "string", "description": "Instead of ids: every block of files whose path starts with this (with tests, both apply).", "optional": true },
                 "viewed": { "type": "boolean", "description": "true marks them viewed, false unmarks what an agent marked." },
                 "reason": { "type": "string", "description": "Why the user needn't read them, in a few words they'll recognise. Required to mark viewed.", "optional": true }
             })),
