@@ -69,3 +69,47 @@ export function AppliedSourceBadge({
     </span>
   );
 }
+
+/**
+ * The badge for a hunk's (or file's) blocks a coding agent marked viewed (stories 263–266):
+ * "Agent · GenesisError → DomainError". `marks` are the agent's marks of its applied blocks
+ * (nulls for the others); renders nothing when there are none. Clearer than the source badge: you
+ * didn't read these yourself.
+ */
+export function AgentBadge({
+  marks,
+  number,
+}: {
+  marks: readonly (AppliedSource | null)[];
+  /** The PR being reviewed. */
+  number: number;
+}) {
+  const reasons = useMemo(() => {
+    const counts = new Map<string, { source: AppliedSource; count: number }>();
+    for (const mark of marks) {
+      if (!mark) continue;
+      const entry = counts.get(mark.reason ?? "");
+      if (entry) entry.count++;
+      else counts.set(mark.reason ?? "", { source: mark, count: 1 });
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count).map((entry) => entry.source);
+  }, [marks]);
+  if (reasons.length === 0) return null;
+  const [first, ...others] = reasons;
+  const where = (source: AppliedSource) =>
+    source.number === number ? "" : ` in #${source.number} · ${shortOid(source.headOid)}`;
+  const title =
+    `Marked viewed by a coding agent${where(first)}, not read by you:\n` +
+    reasons.map((source) => `• ${source.reason ?? "no reason given"}`).join("\n") +
+    "\n\nHold ⌥ to see the change; the eye unmarks it.";
+  return (
+    <span
+      className="inline-flex min-w-0 max-w-64 shrink select-none items-center gap-1 whitespace-nowrap rounded bg-accent/[0.08] px-1.5 font-sans text-2xs leading-4 text-muted ring-1 ring-inset ring-accent/25"
+      title={title}
+    >
+      <span className="shrink-0 font-medium text-fg">Agent</span>
+      {first.reason && <span className="truncate">· {first.reason}</span>}
+      {others.length > 0 && <span className="shrink-0 text-subtle">+{others.length}</span>}
+    </span>
+  );
+}

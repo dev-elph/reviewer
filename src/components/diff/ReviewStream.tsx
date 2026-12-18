@@ -92,11 +92,14 @@ import type { RowReopened } from "./reopened";
 import { withReopenedLabels, withSince } from "./since";
 import { NO_VISITS, replaceVisit, sameFocus, visit, walk, type Visits } from "./visits";
 import {
+  agentBatches,
+  batchBlocks,
   fileProgress,
   isSingleItem,
   fileState,
   reviewProgress,
   stateOf,
+  type AgentMarks,
   type AppliedFlags,
   type Progress,
   type Review,
@@ -112,6 +115,7 @@ import {
 import {
   HIDE_WHITESPACE,
   OneHunkToggle,
+  AgentMarksButton,
   ReviewMeter,
   ToolbarIconButton,
   ViewOptions,
@@ -385,6 +389,8 @@ export function useReviewStream<M extends ArrangedModel>({
   const itemFlags = useMemo(() => perItem(flags, source), [flags, source]);
   const inheritedFlags = review?.inherited ?? null;
   const itemInherited = useMemo(() => perItem(inheritedFlags, source), [inheritedFlags, source]);
+  const agentMarks = review?.agent ?? null;
+  const itemAgent = useMemo(() => perItem(agentMarks, source), [agentMarks, source]);
   const reopened = review?.reopened ?? null;
   const itemReopened = useMemo(() => perItem(reopened, source), [reopened, source]);
 
@@ -889,10 +895,11 @@ export function useReviewStream<M extends ArrangedModel>({
             progress,
             onToggle: onToggleApplied,
             inherited: itemInherited ?? undefined,
+            agent: itemAgent ?? undefined,
             number: reviewNumber,
           }
         : null,
-    [itemFlags, fileStates, progress, onToggleApplied, itemInherited, reviewNumber],
+    [itemFlags, fileStates, progress, onToggleApplied, itemInherited, itemAgent, reviewNumber],
   );
 
   // Reopened blocks' labels (story 211): which mode shows, and their own eyes.
@@ -916,17 +923,31 @@ export function useReviewStream<M extends ArrangedModel>({
     () => reopened?.reduce((sum, file) => sum + file.filter(Boolean).length, 0) ?? 0,
     [reopened],
   );
+  // What agents marked viewed, by reason: the toolbar steps through a batch or unmarks it.
+  const agent = useMemo((): AgentMarks | undefined => {
+    if (!agentMarks) return undefined;
+    const batches = agentBatches(view.files, agentMarks);
+    if (batches.length === 0) return undefined;
+    return {
+      batches,
+      unmark: (reason) => {
+        const review = latest.current.review;
+        if (review) review.setBlocksApplied(batchBlocks(review.agent, reason), false);
+      },
+    };
+  }, [view, agentMarks]);
   useLayoutEffect(() => {
     onProgress(
       flags
         ? {
-            ...reviewProgress(view.files, flags),
+            ...reviewProgress(view.files, flags, agentMarks),
             left: linesLeft(lineCounts, flags),
             reopened: reopenedCount,
+            agent,
           }
         : null,
     );
-  }, [view, flags, lineCounts, reopenedCount, onProgress]);
+  }, [view, flags, agentMarks, agent, lineCounts, reopenedCount, onProgress]);
 
   const context: RowContext = useMemo(
     () => ({
@@ -1507,6 +1528,7 @@ export function ViewerToolbar({
         </div>
       )}
       <div className="ml-auto flex shrink-0 select-none items-center gap-2 text-xs">
+        {view && progress?.agent && <AgentMarksButton marks={progress.agent} />}
         {view && progress && <ReviewMeter progress={progress} />}
         {slot === undefined && <div className="flex shrink-0 items-center gap-2">{controls}</div>}
       </div>

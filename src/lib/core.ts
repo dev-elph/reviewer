@@ -790,7 +790,13 @@ export interface AppliedSource {
   appliedAt: string;
   /** The PR's title (current while followed, else as it was when applied); null if unknown. */
   title: string | null;
+  /** Who marked it viewed: you, or a coding agent over MCP (stories 263–266). */
+  by: AppliedBy;
+  /** An agent's reason ("GenesisError → DomainError"); null for your own. */
+  reason: string | null;
 }
+
+export type AppliedBy = "you" | "agent";
 
 export interface AppliedBlock {
   id: BlockId;
@@ -807,6 +813,10 @@ export interface FileProgress {
   totalHunks: number;
   appliedBlocks: number;
   totalBlocks: number;
+  /** Of the applied hunks, those with a block an agent marked; of the applied blocks, an
+   * agent's. */
+  agentHunks: number;
+  agentBlocks: number;
 }
 
 export interface ReviewProgress {
@@ -817,6 +827,8 @@ export interface ReviewProgress {
   totalHunks: number;
   appliedBlocks: number;
   totalBlocks: number;
+  agentHunks: number;
+  agentBlocks: number;
 }
 
 /** The applied state of one revision of a followed PR. Local only, never sent to GitHub. */

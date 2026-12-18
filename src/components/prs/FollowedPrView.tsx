@@ -12,6 +12,7 @@ import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader, usePrRefresh } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { PrTabBarSlot } from "../pr/tabBarSlot";
+import { RevealChange } from "../diff/revealChange";
 import { useReviewDialog } from "../publish/ReviewButton";
 import { CurrentPr } from "../pr/currentPr";
 import { useSymbolSearch } from "../symbols/SymbolSearch";
@@ -161,6 +162,14 @@ export function FollowedPrView({
     },
   });
   const onLineRevealed = useCallback(() => setLineReveal(null), []);
+  // The toolbar's agent marks open a file they're in (stories 263–266).
+  const revealChange = useCallback(
+    (path: string, line: number | null) => {
+      selectTab("changes");
+      setLineReveal({ path, line });
+    },
+    [selectTab],
+  );
   const changesReveal = useMemo(
     () => (lineReveal ? { at: lineReveal, onRevealed: onLineRevealed } : null),
     [lineReveal, onLineRevealed],
@@ -340,14 +349,16 @@ export function FollowedPrView({
         // Tree (the diff viewer) or Guided, toggled in the tab strip's right end.
         return (
           <PrTabBarSlot.Provider value={tab === "changes" ? tabBarSlot : null}>
-            <ChangesView
-              pr={pr}
-              active={reviewing && tab === "changes"}
-              onViewChange={setDiff}
-              drafts={draftsSource}
-              threads={threadsSource}
-              reveal={changesReveal}
-            />
+            <RevealChange.Provider value={revealChange}>
+              <ChangesView
+                pr={pr}
+                active={reviewing && tab === "changes"}
+                onViewChange={setDiff}
+                drafts={draftsSource}
+                threads={threadsSource}
+                reveal={changesReveal}
+              />
+            </RevealChange.Provider>
           </PrTabBarSlot.Provider>
         );
     }

@@ -36,7 +36,7 @@ import type { RowComments } from "../drafts/useComments";
 import { FileThreadsMark, ThreadRowView } from "../threads/ThreadRow";
 import type { RowThreads } from "../threads/useThreads";
 import { Badge } from "../ui";
-import { AppliedSourceBadge } from "./AppliedSourceBadge";
+import { AgentBadge, AppliedSourceBadge } from "./AppliedSourceBadge";
 import type { Highlighter } from "./highlight";
 import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
 import { markRanges, occurrences, type FindQuery } from "./find";
@@ -77,6 +77,8 @@ export interface RowReview {
   onToggle: (file: number, hunk: number | null) => void;
   /** Per file, per block: where an inherited applied block came from (the source badge). */
   inherited?: PerBlock<AppliedSource>;
+  /** Per file, per block: a coding agent's mark on an applied block (the agent badge). */
+  agent?: PerBlock<AppliedSource>;
   /** The PR being reviewed. */
   number?: number;
 }
@@ -370,12 +372,12 @@ function FileApplied({
   const state = review.fileStates[fileIndex];
   const { applied, total } = review.progress[fileIndex];
   // No hunk header shows the source of a collapsed or single-item file's blocks: the header does.
-  const inherited =
-    (collapsed || isSingleItem(file)) && review.number !== undefined
-      ? review.inherited?.[fileIndex]
-      : undefined;
+  const onHeader = (collapsed || isSingleItem(file)) && review.number !== undefined;
+  const inherited = onHeader ? review.inherited?.[fileIndex] : undefined;
+  const agent = onHeader ? review.agent?.[fileIndex] : undefined;
   return (
     <>
+      {agent && review.number !== undefined && <AgentBadge marks={agent} number={review.number} />}
       {inherited && review.number !== undefined && (
         <AppliedSourceBadge sources={inherited} number={review.number} />
       )}
@@ -551,6 +553,12 @@ function HunkHeaderRow({
       <div className="relative h-0">
         <div className="absolute right-2 top-0 flex h-5 items-center gap-1 rounded-md bg-window/85 px-0.5 shadow-sm ring-1 ring-separator/60">
           {actions}
+          {review?.agent && review.number !== undefined && (
+            <AgentBadge
+              marks={hunk.blocks.map((block) => review.agent?.[fileIndex]?.[block] ?? null)}
+              number={review.number}
+            />
+          )}
           {review?.inherited && review.number !== undefined && (
             <AppliedSourceBadge
               sources={hunk.blocks.map((block) => review.inherited?.[fileIndex]?.[block] ?? null)}
@@ -589,7 +597,13 @@ function HunkHeaderRow({
 
         {/* Right edge: the source badge, then the eye, in the same column as the file's eye so a
             hunk or the whole file is one click from the same spot. */}
-        <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+        <span className="ml-auto flex min-w-0 shrink items-center gap-1 pl-2">
+          {review?.agent && review.number !== undefined && (
+            <AgentBadge
+              marks={hunk.blocks.map((block) => review.agent?.[fileIndex]?.[block] ?? null)}
+              number={review.number}
+            />
+          )}
           {review?.inherited && review.number !== undefined && (
             <AppliedSourceBadge
               sources={hunk.blocks.map((block) => review.inherited?.[fileIndex]?.[block] ?? null)}
