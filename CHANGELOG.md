@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8 — 2026-12-18
 
 ### Added
 - **Private notes**: "Save note" (⌥⌘↵) in the comment box keeps what you wrote for yourself instead of as a draft. A note sits in the diff at its lines, takes replies, moves along when you move to new commits, and never goes to GitHub. Turn a note into a draft, or a draft into a note, in place. Notes go when you unfollow the PR.
