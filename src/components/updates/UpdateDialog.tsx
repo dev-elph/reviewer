@@ -1,7 +1,8 @@
 /**
- * The dialog that installs a newer version: it asks first (with what's new), then shows the
- * download, the install and the restart. The app restarts into the new version, so on success the
- * dialog never closes on its own; on failure it says why, and the running app is as it was.
+ * The dialog that installs a newer version: it asks first (with what's new: every version since
+ * the one running, story 267), then shows the download, the install and the restart. The app
+ * restarts into the new version, so on success the dialog never closes on its own; on failure it
+ * says why, and the running app is as it was.
  */
 import { AlertIcon, DownloadIcon } from "@primer/octicons-react";
 import clsx from "clsx";
@@ -117,11 +118,27 @@ function UpdateCard({ update, onClose }: { update: AvailableUpdate; onClose: () 
           </div>
         </div>
 
-        {update.notes && (
+        {update.releases.length > 0 && (
           <div className="mt-4 flex min-h-0 flex-col">
-            <h3 className="text-xs font-semibold text-subtle">What's new in {update.version}</h3>
-            <div className="mt-1.5 min-h-0 overflow-y-auto rounded-md border border-separator bg-surface/60 px-3 py-2 text-sm">
-              <Markdown>{update.notes}</Markdown>
+            <h3 className="text-xs font-semibold text-subtle">
+              {update.releases.length === 1
+                ? `What's new in ${update.version}`
+                : `What's new since ${update.currentVersion}`}
+            </h3>
+            <div className="mt-1.5 min-h-0 space-y-3 overflow-y-auto rounded-md border border-separator bg-surface/60 px-3 py-2 text-sm">
+              {update.releases.map((release) => (
+                <section key={release.version}>
+                  {update.releases.length > 1 && (
+                    <h4 className="mb-1 text-xs font-semibold text-fg">
+                      {release.version}
+                      {release.date && (
+                        <span className="font-normal text-subtle"> · {release.date}</span>
+                      )}
+                    </h4>
+                  )}
+                  <Markdown>{release.notes}</Markdown>
+                </section>
+              ))}
             </div>
           </div>
         )}

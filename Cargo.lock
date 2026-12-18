@@ -3772,6 +3772,7 @@ name = "reviewer"
 version = "0.1.8"
 dependencies = [
  "keyring",
+ "reqwest 0.12.28",
  "reviewer-core",
  "reviewer-github",
  "reviewer-mcp",

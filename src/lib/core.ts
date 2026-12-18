@@ -1743,12 +1743,25 @@ export interface OpenedInEditor {
 // ─── Updates (mirror src-tauri `updates`) ───────────────────────────────────
 
 /** A newer version of Reviewer, from the latest GitHub release. */
+/** One version's section of CHANGELOG.md. */
+export interface ReleaseNotes {
+  version: string;
+  /** As the section's heading has it (`2026-12-18`). */
+  date: string | null;
+  /** Markdown, without the heading. */
+  notes: string;
+}
+
 export interface AvailableUpdate {
   version: string;
   /** The version running now. */
   currentVersion: string;
-  /** What's new: the version's section of CHANGELOG.md (markdown). */
-  notes: string | null;
+  /**
+   * What's new since `currentVersion`, newest first: this version's section of CHANGELOG.md and
+   * those of the versions skipped (story 267). Just this one's when the changelog couldn't be
+   * read; empty when the update has no notes.
+   */
+  releases: ReleaseNotes[];
   /** When it was released (RFC 3339). */
   date: string | null;
 }

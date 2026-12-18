@@ -26,8 +26,9 @@ keyring = { version = "3", default-features = false, features = ["apple-native"]
 # What keyring can't do: find a Keychain item without reading it, and delete one it has read
 # without asking again (`src/github_token.rs`, moving the token from the previous identifier).
 security-framework = "3"
-# Updates from GitHub releases (`src/updates.rs`).
+# Updates from GitHub releases (`src/updates.rs`), and what's new in each version skipped.
 tauri-plugin-updater = "2"
+reqwest.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
