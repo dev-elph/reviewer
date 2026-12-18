@@ -6,6 +6,12 @@ use crate::registry::RepositoryId;
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
+/// The Refresh shortcut, as the messages below name it.
+#[cfg(windows)]
+const REFRESH_SHORTCUT: &str = "Ctrl+R";
+#[cfg(not(windows))]
+const REFRESH_SHORTCUT: &str = "⌘R";
+
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
     #[error("There's no folder at {path}.")]
@@ -34,9 +40,7 @@ pub enum CoreError {
     #[error("That repository isn't registered any more.")]
     RepositoryNotFound { id: RepositoryId },
 
-    #[error(
-        "Couldn't find `git` on your shell's PATH. Install it with `xcode-select --install` or Homebrew (`brew install git`), then restart Reviewer."
-    )]
+    #[error("{}", git_not_found_message())]
     GitNotFound,
 
     #[error("Couldn't run {program}: {source}")]
@@ -146,7 +150,8 @@ pub enum CoreError {
 
     /// Edit or Delete on a comment that isn't one of your pending review's here (story 236).
     #[error(
-        "That comment isn't in your pending review any more: it was submitted or deleted, maybe on github.com. Refresh the PR (⌘R) to see where it is now."
+        "That comment isn't in your pending review any more: it was submitted or deleted, maybe on github.com. Refresh the PR ({}) to see where it is now.",
+        REFRESH_SHORTCUT
     )]
     PendingCommentNotFound { id: String },
 
@@ -248,4 +253,18 @@ impl std::fmt::Display for ErrorMessage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.message)
     }
+}
+
+#[cfg(windows)]
+fn git_not_found_message() -> String {
+    format!(
+        "Couldn't find `git` on your PATH. Install it with {}, then restart Reviewer.",
+        crate::install_hints::INSTALL_GIT
+    )
+}
+
+// macOS wording, kept as it was before Windows support.
+#[cfg(not(windows))]
+fn git_not_found_message() -> String {
+    "Couldn't find `git` on your shell's PATH. Install it with `xcode-select --install` or Homebrew (`brew install git`), then restart Reviewer.".to_string()
 }

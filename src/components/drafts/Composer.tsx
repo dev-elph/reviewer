@@ -6,6 +6,8 @@ import { errorMessage } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
 import { AttachButton, useAttach } from "../conversation/attach";
 import { Button, Kbd } from "../ui";
+import { commentBoxSave } from "../../lib/keys";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 /**
  * The comment box: write (or edit) a draft's markdown, preview it, and save with `⌘↵` or cancel
@@ -23,7 +25,7 @@ export function Composer({
   outsideDiff = false,
   suggestionLines = null,
   focusSerial,
-  placeholder = "Leave a comment (markdown; paste or drop images and videos). It stays on this Mac until you publish.",
+  placeholder = `Leave a comment (markdown; paste or drop images and videos). It stays on ${THIS_COMPUTER} until you publish.`,
   saveLabel,
   onSave,
   onSaveNote,
@@ -122,10 +124,11 @@ export function Composer({
     <div
       className="rounded-md border border-accent/50 bg-surface shadow-sm"
       onKeyDown={(event) => {
-        if (event.key === "Enter" && event.metaKey) {
+        const how = commentBoxSave(event);
+        if (how) {
           event.preventDefault();
           event.stopPropagation();
-          void save(event.altKey ? onSaveNote : onSave);
+          void save(how === "note" ? onSaveNote : onSave);
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();

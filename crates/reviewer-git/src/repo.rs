@@ -91,13 +91,11 @@ impl Repo {
         let dir = String::from_utf8_lossy(&output.stdout)
             .trim_end()
             .to_owned();
-        let git_dir = PathBuf::from(&dir)
-            .canonicalize()
-            .map_err(|source| Error::Io {
-                action: "resolving",
-                path: PathBuf::from(&dir),
-                source,
-            })?;
+        let git_dir = dunce::canonicalize(PathBuf::from(&dir)).map_err(|source| Error::Io {
+            action: "resolving",
+            path: PathBuf::from(&dir),
+            source,
+        })?;
         let objects =
             gix::ThreadSafeRepository::open_opts(&git_dir, gix::open::Options::isolated())
                 .map_err(|err| Error::NotARepository {

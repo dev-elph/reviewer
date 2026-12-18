@@ -17,6 +17,8 @@ import {
 } from "../../lib/core";
 import { setAccessStatus, useGithubAccess } from "../../lib/githubAccess";
 import { Badge, Button, RichText } from "../ui";
+import { IS_MAC } from "../../lib/platform";
+import { SECRET_STORE, SECRET_STORE_LONG } from "../../lib/platformCopy";
 
 export function GitHubAccessControls({ initialStatus }: { initialStatus: GitHubStatus | null }) {
   const access = useGithubAccess();
@@ -160,7 +162,7 @@ function TokenRow({
       <div className="space-y-2">
         {access?.token.set && (
           <p>
-            Saved in Keychain <span className="font-mono">••••{access.token.last4}</span>
+            Saved in {SECRET_STORE} <span className="font-mono">••••{access.token.last4}</span>
           </p>
         )}
         <form
@@ -195,7 +197,7 @@ function TokenRow({
           )}
         </form>
         <p className="text-subtle">
-          The token is stored only in the macOS Keychain, never in Reviewer's database.
+          The token is stored only in {SECRET_STORE_LONG}, never in Reviewer's database.{IS_MAC ? "" : " Programs running as you can read it there; the gh login doesn't need it."}
         </p>
       </div>
     </div>

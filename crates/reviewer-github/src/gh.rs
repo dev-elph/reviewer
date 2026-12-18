@@ -12,7 +12,7 @@
 //! - A body read from stdin goes without a length unless a `Content-Length` header gives it;
 //!   the upload host (W11) refuses it then (`HTTP 400: Bad Content-Length`).
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -72,10 +72,7 @@ impl GhTransport {
             Some(p) => p.clone(),
             None => std::env::var_os("PATH").unwrap_or_default(),
         };
-        std::env::split_paths(&path)
-            .map(|dir| dir.join("gh"))
-            .find(|candidate| is_executable(candidate))
-            .ok_or(Error::GhMissing)
+        find_gh(&path).ok_or(Error::GhMissing)
     }
 
     fn run(&self, args: &[&str], stdin: Option<Vec<u8>>) -> Result<GhOutput> {
@@ -105,6 +102,12 @@ impl GhTransport {
             .stderr(Stdio::piped());
         if let Some(path) = &self.path {
             cmd.env("PATH", path);
+        }
+        // CREATE_NO_WINDOW: a GUI app that spawns `gh` would otherwise flash a console each time.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
         }
         let mut child = cmd.spawn().map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => Error::GhMissing,
@@ -167,11 +170,66 @@ fn read_in_background<R: Read + Send + 'static>(
     })
 }
 
+/// The first `gh` over the directories of `search_path` (empty entries skipped).
+///
+/// A private copy of the rule in `reviewer_git::find_program` (this crate doesn't depend on
+/// `reviewer-git`); keep the two in step. Unix: a file with an executable bit. Windows: `gh` is
+/// tried only as `gh<ext>` for each `PATHEXT` extension in order (read once per lookup, entries
+/// trimmed and lower-cased, default `.COM;.EXE;.BAT;.CMD`), never bare: npm and Scoop leave an
+/// unrunnable extensionless sh shim next to `gh.cmd`.
+fn find_gh(search_path: &OsStr) -> Option<PathBuf> {
+    let extensions = path_extensions();
+    std::env::split_paths(search_path)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .find_map(|dir| find_gh_in(&dir, &extensions))
+}
+
+// Unused on Unix (the executable bit decides).
+#[cfg(unix)]
+fn path_extensions() -> Vec<String> {
+    Vec::new()
+}
+
+#[cfg(not(unix))]
+fn path_extensions() -> Vec<String> {
+    let pathext = std::env::var_os("PATHEXT")
+        .map(|v| v.to_string_lossy().into_owned())
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_owned());
+    pathext
+        .split(';')
+        .map(str::trim)
+        .filter(|ext| !ext.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+#[cfg(unix)]
+fn find_gh_in(dir: &Path, _extensions: &[String]) -> Option<PathBuf> {
+    let candidate = dir.join("gh");
+    is_executable(&candidate).then_some(candidate)
+}
+
+#[cfg(not(unix))]
+fn find_gh_in(dir: &Path, extensions: &[String]) -> Option<PathBuf> {
+    extensions
+        .iter()
+        .map(|ext| dir.join(format!("gh{ext}")))
+        .find(|candidate| is_executable(candidate))
+}
+
+#[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path)
         .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         .unwrap_or(false)
+}
+
+// Windows has no executable bit; the extension was already chosen from PATHEXT.
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
 }
 
 impl Transport for GhTransport {
@@ -336,5 +394,42 @@ mod tests {
     fn missing_gh_on_empty_path() {
         let t = GhTransport::with_path("");
         assert_eq!(t.locate_gh(), Err(Error::GhMissing));
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("reviewer-gh-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn missing_gh_is_gh_missing() {
+        let dir = scratch("empty");
+        let t = GhTransport::with_path(dir.as_os_str());
+        assert_eq!(t.locate_gh(), Err(Error::GhMissing));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locates_gh_exe_on_the_path() {
+        let dir = scratch("exe");
+        std::fs::write(dir.join("gh.exe"), "").unwrap();
+        let t = GhTransport::with_path(dir.as_os_str());
+        assert_eq!(t.locate_gh(), Ok(dir.join("gh.exe")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_extensionless_gh_shim_is_skipped_for_gh_cmd() {
+        let dir = scratch("shim");
+        std::fs::write(dir.join("gh"), "").unwrap();
+        let t = GhTransport::with_path(dir.as_os_str());
+        assert_eq!(t.locate_gh(), Err(Error::GhMissing));
+        std::fs::write(dir.join("gh.cmd"), "").unwrap();
+        assert_eq!(t.locate_gh(), Ok(dir.join("gh.cmd")));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

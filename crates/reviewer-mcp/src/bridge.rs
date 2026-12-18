@@ -4,11 +4,14 @@
 //! that can't reach the app comes back as a tool error saying to open Reviewer.
 
 use std::io::{self, BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::UnixStream;
 
 use crate::catalog;
 use crate::protocol::{self, ToolCall, ToolResult, codes};

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  # Branches with a PR run through `pull_request`; a push run as well would queue a second macOS
+  # job for the same commit, which waits for a free macOS runner and gets cancelled.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Linux is left out on purpose: the Tauri shell needs GTK there, and the gh_contract
+    # tests race their fake-gh script ("Text file busy").
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned to the Rust the code was checked with: a newer stable can bring new clippy lints,
+      # which -D warnings turns into failures. Move it on purpose.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: npm test
+      - run: npm run build
+
+  installer:
+    # Manual only: an unsigned NSIS installer for testers.
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewer-windows-setup
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

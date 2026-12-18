@@ -24,6 +24,9 @@ import {
   useAllDrafts,
   useDraftsPanel,
 } from "./store";
+import { isCommandShift } from "../../lib/keys";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
+import { isWindowControl } from "../windowControls";
 
 interface PrKey {
   repositoryId: RepositoryId;
@@ -48,7 +51,7 @@ export function DraftsPanelHost({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const commandShift = event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey;
+      const commandShift = isCommandShift(event);
       if (commandShift && event.key.toLowerCase() === "d") {
         event.preventDefault();
         toggleDraftsPanel();
@@ -99,6 +102,8 @@ function DraftsPanel({
       if (panel.current?.contains(target) || target?.closest?.("[data-drafts-toggle]")) return;
       // Menus, dialogs and tooltips live in portals: a press there isn't "outside".
       if (target?.closest?.("[role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox']")) return;
+      // Nor is minimizing or closing the window (Windows' window controls).
+      if (isWindowControl(target)) return;
       closeDraftsPanel();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
@@ -125,6 +130,8 @@ function DraftsPanel({
           ? "absolute right-0 top-0 z-40 shadow-[-12px_0_32px_rgb(0_0_0/0.25)]"
           : "relative z-20",
       )}
+      // Which header reaches the window's top-right corner (Windows' window controls, `index.css`).
+      data-side-panel={overlay ? "over" : "beside"}
       aria-label="Drafts"
     >
       <header
@@ -143,7 +150,7 @@ function DraftsPanel({
         </IconButton>
       </header>
       <p className="shrink-0 border-b border-separator px-4 py-2 text-xs text-muted">
-        Unpublished comments on your followed PRs. They stay on this Mac until you publish them.
+        Unpublished comments on your followed PRs. They stay on {THIS_COMPUTER} until you publish them.
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Queued replies, resolves and comments (ticket 18). */}
@@ -268,7 +275,7 @@ function GroupHeader({
       {group.state !== "open" && (
         <span
           className="shrink-0 rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning"
-          title={`This PR was ${group.state}, and these drafts aren't published: publish them, or they stay on this Mac only.`}
+          title={`This PR was ${group.state}, and these drafts aren't published: publish them, or they stay on ${THIS_COMPUTER} only.`}
         >
           {group.state === "merged" ? "Merged" : "Closed"} · unpublished
         </span>

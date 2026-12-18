@@ -170,7 +170,7 @@ function OptionList<T extends string | number>({
             onPointerEnter={() => !option.disabled && setActive(index)}
             onClick={() => !option.disabled && onPick(option.value)}
             className={clsx(
-              "flex h-6 cursor-default items-center gap-2 rounded px-2 text-[13px]",
+              "flex h-6 cursor-default items-center gap-2 rounded px-2 text-[13px] leading-[18px]",
               option.disabled
                 ? "text-subtle"
                 : index === active

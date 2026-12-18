@@ -105,7 +105,7 @@ fn otherwise_a_managed_worktree_is_created_at_the_pinned_head_and_reused() {
     assert_eq!(location.head_oid, head);
     // In Reviewer's own folder, not next to the user's clone.
     assert!(!Path::new(&location.folder).starts_with(s.fx.root()));
-    assert!(location.folder.ends_with("/worktrees/acme/widgets/pr-1"));
+    assert!(Path::new(&location.folder).ends_with("worktrees/acme/widgets/pr-1"));
     assert_eq!(head_of(&s, &location.folder), head);
     assert!(is_detached(&s, &location.folder));
     assert_eq!(

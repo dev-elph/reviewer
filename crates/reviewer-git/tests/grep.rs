@@ -6,6 +6,12 @@ use common::{oid, open};
 use reviewer_git::{GrepLine, GrepOptions, Oid};
 use reviewer_testkit::{Fixture, binary_content, write};
 
+/// A file name with glob metacharacters (NTFS forbids `*`, so Windows drops it).
+#[cfg(not(windows))]
+const ODD: &str = "odd/[brackets]*.txt";
+#[cfg(windows)]
+const ODD: &str = "odd/[brackets] #1.txt";
+
 fn line(number: u32, occurrences: u32) -> GrepLine {
     GrepLine {
         number,
@@ -22,7 +28,7 @@ fn fixture() -> (Fixture, Oid) {
         write("src/a.py", "first\nHello world\nnothing\nhello Hello\n"),
         write("src/b.py", "HELLO\n"),
         write("docs/with space.md", "say hello\n"),
-        write("odd/[brackets]*.txt", "hello there\n"),
+        write(ODD, "hello there\n"),
         write("data.bin", binary_content(5, 64)),
         write("dash.txt", "-v flag\nhello\n"),
     ]);
@@ -56,7 +62,7 @@ fn finds_lines_in_the_given_paths_in_their_order() {
                 "src/b.py",
                 "src/a.py",
                 "docs/with space.md",
-                "odd/[brackets]*.txt",
+                ODD,
                 "data.bin",
                 "missing.py",
             ]),
@@ -80,7 +86,7 @@ fn finds_lines_in_the_given_paths_in_their_order() {
             ("src/a.py", &[line(2, 1), line(4, 2)][..]),
             ("docs/with space.md", &[line(1, 1)][..]),
             // A literal path, not a glob.
-            ("odd/[brackets]*.txt", &[line(1, 1)][..]),
+            (ODD, &[line(1, 1)][..]),
         ],
         "binary files and missing paths are skipped; the branch's version is read"
     );

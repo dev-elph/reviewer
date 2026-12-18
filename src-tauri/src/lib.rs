@@ -1,16 +1,23 @@
 //! The Tauri shell. Deliberately thin: it captures the user's shell PATH, opens the core service
-//! with the app's Application Support directory, and exposes core methods as Tauri commands.
+//! with the app's local data folder (Application Support on macOS, `%LOCALAPPDATA%` on Windows),
+//! and exposes core methods as Tauri commands.
 //! No business logic lives here (see `reviewer-core`).
 
+// The desktop integration (finding and launching apps, the PATH) is per platform: Windows builds
+// use the siblings in `src/windows/`, with the same public API.
+#[cfg_attr(windows, path = "windows/apps.rs")]
 mod apps;
 mod commands;
+#[cfg_attr(windows, path = "windows/editors.rs")]
 mod editors;
 mod github_token;
 mod identity;
 mod mcp;
+#[cfg_attr(windows, path = "windows/shell_path.rs")]
 mod shell_path;
 mod state;
 mod sync;
+#[cfg_attr(windows, path = "windows/terminals.rs")]
 mod terminals;
 mod updates;
 
@@ -21,6 +28,11 @@ use state::AppState;
 use sync::SyncWorker;
 use updates::Updates;
 
+/// The `id` of the maximize button the page draws on Windows (`MAXIMIZE_BUTTON_ID` in
+/// `src/components/windowControls.tsx`): the Snap Layouts overlay follows it.
+#[cfg(windows)]
+const MAXIMIZE_BUTTON_ID: &str = "window-maximize";
+
 /// `reviewer --mcp` (see [`mcp::run_bridge`]); returns the exit code.
 pub fn run_mcp_bridge() -> i32 {
     mcp::run_bridge()
@@ -30,19 +42,60 @@ pub fn run() {
     let context = tauri::generate_context!();
     // Before Tauri opens the window, and with it WebKit's folder.
     let moved = identity::move_folders(&context.config().identifier);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOS runs one copy of an app by itself; on Windows a second launch (the shortcut clicked
+    // twice) would open a second core on the same database. It brings the first window forward
+    // and exits instead. First in the chain, before any other plugin starts.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    // The window has no native title bar on Windows (`tauri.windows.conf.json`): the page draws
+    // the window controls (`windowControls.tsx`). Windows 11 shows Snap Layouts only over a
+    // maximize button its hit test finds, so the plugin keeps a transparent native window over
+    // ours, placed from the button's position in the page, and maximizes or restores on its click.
+    // It does nothing on Windows 10.
+    #[cfg(windows)]
+    let builder = builder.plugin(
+        tauri_plugin_snap_layout::init()
+            .button_id(MAXIMIZE_BUTTON_ID)
+            .build(),
+    );
+    builder
+        // Links in the default browser, folders in Finder / File Explorer (`commands.rs`). Without
+        // its click handler for `<a target="_blank">`: every link goes through `open_url`, and the
+        // webview has no permission for the plugin's own commands.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         // Checks and installs updates from GitHub releases (see `updates`).
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             github_token::set_service(&app.config().identifier);
-            // `~/Library/Application Support/dev.elph.reviewer`.
+            // `~/Library/Application Support/dev.elph.reviewer` on macOS (the same folder as
+            // `app_data_dir`), `%LOCALAPPDATA%\dev.elph.reviewer` on Windows.
             let data_dir = moved.and_then(|()| {
-                app.path().app_data_dir().map_err(|error| {
-                    format!("Couldn't find the Application Support folder: {error}")
+                app.path().app_local_data_dir().map_err(|error| {
+                    // Windows has no Application Support folder (no test reaches this branch).
+                    let folder = if cfg!(windows) {
+                        "data folder"
+                    } else {
+                        "Application Support folder"
+                    };
+                    format!("Couldn't find the {folder}: {error}")
                 })
             });
             app.manage(AppState::new(data_dir));
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                disable_browser_accelerators(&window);
+            }
 
             // Capturing the shell PATH and opening the database takes a moment; start it now, off
             // the main thread, so the first command finds the core ready.
@@ -172,4 +225,33 @@ pub fn run() {
         ])
         .run(context)
         .expect("error while running Reviewer");
+}
+
+/// Browser shortcuts (Ctrl+R reload, F5, Ctrl+P print, Ctrl+F find bar, Ctrl+J, ...) must not reach
+/// WebView2; editing keys (Ctrl+C/V/X/Z/A) still work and the page still receives every key.
+/// Tauri doesn't expose the setting, so it goes through the platform webview. A WebView2 without
+/// `ICoreWebView2Settings3` keeps its defaults (no test reaches this: it needs a live webview).
+#[cfg(windows)]
+fn disable_browser_accelerators(window: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    let result = window.with_webview(|webview| {
+        // SAFETY: COM calls on the controller Tauri hands over, made on the webview's own thread
+        // (`with_webview` runs the closure there); the interfaces are reference-counted wrappers.
+        let applied = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.Settings())
+                .and_then(|settings| settings.cast::<ICoreWebView2Settings3>())
+                .and_then(|settings| settings.SetAreBrowserAcceleratorKeysEnabled(false))
+        };
+        if let Err(error) = applied {
+            eprintln!("Couldn't switch WebView2's browser shortcuts off: {error}");
+        }
+    });
+    if let Err(error) = result {
+        eprintln!("Couldn't reach the webview to switch its browser shortcuts off: {error}");
+    }
 }

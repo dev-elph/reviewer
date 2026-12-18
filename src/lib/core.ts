@@ -61,7 +61,7 @@ export type Access = "read" | "write";
 export type OpenTarget = "finder" | "terminal" | "editor";
 
 export interface TerminalApp {
-  /** `terminal`, `iterm`, `ghostty`, `warp`, `wezterm`, `kitty`, `alacritty`. */
+  /** macOS: `terminal`, `iterm`, `ghostty`, `warp`, `wezterm`, `kitty`, `alacritty`. Windows: `windows-terminal`, `pwsh`, `powershell`, `cmd`. */
   id: string;
   name: string;
   lastUsed: string | null;

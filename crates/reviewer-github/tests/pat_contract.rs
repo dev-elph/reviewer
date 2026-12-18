@@ -77,6 +77,8 @@ impl Stub {
 fn raw_response(fixture: &str) -> String {
     let text = fs::read_to_string(Path::new(FIXTURES).join(fixture))
         .unwrap_or_else(|e| panic!("fixture {fixture}: {e}"));
+    // Recorded with LF; a checkout made before `.gitattributes` (autocrlf) has CRLF.
+    let text = text.replace("\r\n", "\n");
     let (head, body) = text.split_once("\n\n").unwrap_or((&text, ""));
     let mut lines = head.lines();
     let status = lines

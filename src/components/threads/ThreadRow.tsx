@@ -6,6 +6,7 @@ import clsx from "clsx";
 import { CommentDiscussionIcon } from "@primer/octicons-react";
 import { useRef, type ReactNode } from "react";
 import type { Thread } from "../../lib/core";
+import { displayShortcut } from "../../lib/keys";
 import type { RowContext } from "../diff/rows";
 import { threadLocation } from "./format";
 import type { ThreadRow } from "./layout";
@@ -80,7 +81,7 @@ function HiddenThreads({
         {open > 0 && open < threads.length ? ` (${open} unresolved)` : ""}
       </span>
       <span className="ml-auto text-subtle">
-        {revealed ? "Hide" : "Show"} · hold ⌥ for the lines
+        {revealed ? "Hide" : "Show"} · hold {displayShortcut("⌥")} for the lines
       </span>
     </button>
   );

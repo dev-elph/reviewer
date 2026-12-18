@@ -10,6 +10,7 @@ import {
   resolvedTerminal,
   type Repository,
 } from "../lib/core";
+import { FILE_MANAGER } from "../lib/platformCopy";
 import { popUpMenu, type MenuEntries } from "./menu";
 
 export async function showRepositoryMenu(
@@ -33,7 +34,7 @@ export async function showRepositoryMenu(
   ]);
   const entries: MenuEntries = [
     {
-      text: `${prefix}Finder`,
+      text: `${prefix}${FILE_MANAGER}`,
       action: () => void core.openRepository(repository.id, "finder", null, folder).catch(onError),
     },
     {

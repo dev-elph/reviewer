@@ -1546,6 +1546,11 @@ export function useViewedFoldReport(
   useEffect(() => () => report(null), [report]);
 }
 
+/** One hint (its key caps and label): the footer wraps between hints, never inside one. */
+function Hint({ children }: { children: ReactNode }) {
+  return <span className="inline-flex items-center gap-1 whitespace-nowrap">{children}</span>;
+}
+
 /** The sidebar's footer: the keys that work in the stream. */
 export function KeyHints({
   second,
@@ -1556,25 +1561,37 @@ export function KeyHints({
   stream: Pick<ReviewStream<ArrangedModel>, "flags" | "comments" | "editor">;
 }) {
   return (
-    <p className="flex flex-wrap items-center gap-1 border-t border-separator px-3 py-2 text-xs text-subtle">
-      <Kbd>j</Kbd>
-      <Kbd>k</Kbd> hunks <span className="mx-1" /> <Kbd>n</Kbd>
-      <Kbd>p</Kbd> {second} <span className="mx-1" /> <Kbd>f</Kbd> full file
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-separator px-3 py-2 text-xs text-subtle">
+      <Hint>
+        <Kbd>j</Kbd>
+        <Kbd>k</Kbd> hunks
+      </Hint>
+      <Hint>
+        <Kbd>n</Kbd>
+        <Kbd>p</Kbd> {second}
+      </Hint>
+      <Hint>
+        <Kbd>f</Kbd> full file
+      </Hint>
       {stream.flags && (
         <>
-          <span className="mx-1" /> <Kbd>v</Kbd> apply <span className="mx-1" />
-          <Kbd>⌥</Kbd> peek
+          <Hint>
+            <Kbd>v</Kbd> apply
+          </Hint>
+          <Hint>
+            <Kbd>⌥</Kbd> peek
+          </Hint>
         </>
       )}
       {stream.comments && (
-        <>
-          <span className="mx-1" /> <Kbd>c</Kbd> comment
-        </>
+        <Hint>
+          <Kbd>c</Kbd> comment
+        </Hint>
       )}
       {stream.editor && (
-        <>
-          <span className="mx-1" /> <Kbd>o</Kbd> open in {stream.editor.name ?? "editor"}
-        </>
+        <Hint>
+          <Kbd>o</Kbd> open in {stream.editor.name ?? "editor"}
+        </Hint>
       )}
     </p>
   );

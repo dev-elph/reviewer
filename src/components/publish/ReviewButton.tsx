@@ -24,6 +24,7 @@ import { PendingReviewMark } from "./PendingReviewMark";
 import { usePendingReview } from "./pendingReview";
 import { useOffline } from "./online";
 import { ReviewDialog } from "./ReviewDialog";
+import { isCommand } from "../../lib/keys";
 
 const TOAST_MS = 8000;
 
@@ -72,7 +73,7 @@ export function useReviewDialog({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const commandEnter =
-        event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.key === "Enter";
+        isCommand(event) && event.key === "Enter";
       if (commandEnter && !isEditable(event.target)) {
         event.preventDefault();
         setOpen(true);

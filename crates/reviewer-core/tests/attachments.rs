@@ -788,12 +788,11 @@ fn a_file_github_wont_take_or_that_is_gone_stops_the_publish_with_nothing_writte
         .core
         .publish_review(t.id, 1, &summary(&made_up))
         .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .starts_with("An image or video in what you're sending isn't on this Mac any more."),
-        "{error}"
-    );
+    #[cfg(windows)]
+    let gone = "An image or video in what you're sending isn't on this computer any more.";
+    #[cfg(not(windows))]
+    let gone = "An image or video in what you're sending isn't on this Mac any more.";
+    assert!(error.to_string().starts_with(gone), "{error}");
     let path = cached(&t.core, &[image.key.as_str()])[0]
         .path
         .clone()

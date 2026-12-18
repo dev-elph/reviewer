@@ -155,3 +155,54 @@ fn managed_checkouts_do_not_run_hooks() {
     fx.clone_git(&["worktree", "add", "--quiet", "--detach", &plain, "main"]);
     assert!(marker.exists());
 }
+
+#[test]
+fn the_git_dir_has_no_verbatim_prefix() {
+    let fx = Fixture::new();
+    let repo = open(&fx);
+    assert!(!repo.git_dir().to_string_lossy().starts_with(r"\\?\"));
+}
+
+/// A managed worktree of a PR whose file sits past MAX_PATH once checked out: the repository, the
+/// worktree's folder and the file's path inside it.
+#[cfg(windows)]
+fn deep_managed_worktree(fx: &Fixture) -> (reviewer_git::Repo, std::path::PathBuf, String) {
+    // ~200 characters inside the repository: five 40-character folders.
+    let nested = (1..=5)
+        .map(|i| format!("{i}{}", "d".repeat(39)))
+        .collect::<Vec<_>>()
+        .join("/");
+    let file = format!("{nested}/deep.txt");
+    fx.create_branch("feature", "main");
+    fx.commit("feature", "deep", vec![write(&file, "deep\n")]);
+    let pr = fx.open_pr("feature", "main");
+    let repo = open(fx);
+    let rev = follow(fx, &repo, pr);
+    let path = fx.scratch_path(&format!("worktrees/{}/1", "w".repeat(40)));
+    repo.add_managed_worktree(&path, &rev.head).unwrap();
+    (repo, path, file)
+}
+
+#[cfg(windows)]
+#[test]
+fn a_managed_worktree_holds_paths_past_max_path() {
+    let fx = Fixture::new();
+    let (_repo, path, file) = deep_managed_worktree(&fx);
+    let full = path.join(&file);
+    assert!(full.to_string_lossy().len() > 260);
+    // The \\?\ prefix lets this check itself pass MAX_PATH.
+    let verbatim = format!(r"\\?\{}", full.to_string_lossy().replace('/', r"\"));
+    assert!(std::path::Path::new(&verbatim).exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn removing_a_managed_worktree_deletes_paths_past_max_path() {
+    let fx = Fixture::new();
+    let (repo, path, file) = deep_managed_worktree(&fx);
+    assert!(path.join(&file).to_string_lossy().len() > 260);
+
+    repo.remove_managed_worktree(&path).unwrap();
+    assert!(!path.exists(), "the managed worktree's folder is gone");
+    assert_eq!(repo.worktrees().unwrap().len(), 1);
+}

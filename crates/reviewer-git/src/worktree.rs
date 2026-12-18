@@ -14,6 +14,10 @@ use crate::repo::Repo;
 /// could install dependencies, touch other worktrees…).
 const NO_HOOKS: &str = "core.hooksPath=/dev/null";
 
+/// Managed worktrees live under a deep app-data folder; on Windows git needs this for paths past
+/// MAX_PATH (git on other systems ignores the key).
+const LONG_PATHS: &str = "core.longpaths=true";
+
 /// One worktree of a repository, as `git worktree list` reports it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Worktree {
@@ -99,7 +103,7 @@ impl Repo {
             })?;
         }
         let mut args: Vec<OsString> = [
-            "-c", NO_HOOKS, "worktree", "add", "--quiet", "--detach", "--",
+            "-c", NO_HOOKS, "-c", LONG_PATHS, "worktree", "add", "--quiet", "--detach", "--",
         ]
         .iter()
         .map(OsString::from)
@@ -122,6 +126,8 @@ impl Repo {
                 [
                     "-c",
                     NO_HOOKS,
+                    "-c",
+                    LONG_PATHS,
                     "checkout",
                     "--quiet",
                     "--detach",
@@ -139,10 +145,11 @@ impl Repo {
     pub fn remove_managed_worktree(&self, path: &Path) -> Result<()> {
         match self.managed_worktree(path)? {
             Some(worktree) => {
-                let mut args: Vec<OsString> = ["worktree", "remove", "--force", "--"]
-                    .iter()
-                    .map(OsString::from)
-                    .collect();
+                let mut args: Vec<OsString> =
+                    ["-c", LONG_PATHS, "worktree", "remove", "--force", "--"]
+                        .iter()
+                        .map(OsString::from)
+                        .collect();
                 args.push(worktree.path.into_os_string());
                 self.git().run(self.git_dir(), &args, None).map(drop)
             }
@@ -179,7 +186,7 @@ impl Repo {
 /// Canonicalize as much of the path as exists, so `/var/…` and
 /// `/private/var/…` compare equal on macOS even after the folder is deleted.
 fn normalize_path(path: &Path) -> PathBuf {
-    if let Ok(canonical) = path.canonicalize() {
+    if let Ok(canonical) = dunce::canonicalize(path) {
         return canonical;
     }
     match (path.parent(), path.file_name()) {

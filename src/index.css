@@ -68,8 +68,9 @@ button {
   cursor: default;
 }
 
-/* Window drag handles (`titleBarStyle: Overlay`). `-webkit-app-region` isn't inherited, so
- * children opt in too, and interactive children opt back out so clicks still land. */
+/* Window drag handles (`titleBarStyle: Overlay` on macOS; no native title bar on Windows).
+ * `-webkit-app-region` isn't inherited, so children opt in too, and interactive children opt back
+ * out so clicks still land. */
 [data-tauri-drag-region],
 [data-tauri-drag-region] * {
   -webkit-app-region: drag;
@@ -86,10 +87,87 @@ button {
 /* The title bar (`titleBar.tsx`) and the panel headers level with it: as tall as the traffic lights
  * need to sit centred in it. Buttons in it are compact. */
 .titlebar {
+  /* Also the height of Windows' window controls (`.window-controls`). */
   height: 32px;
 }
 .titlebar .h-7 {
   height: 24px;
+}
+
+/* Windows: the window controls (`windowControls.tsx`) lie over the window's top-right corner, and
+ * the header that reaches the corner keeps `--window-controls-width` (`platform.ts`) free at its
+ * end: the title bar while no panel sits beside it, the last panel beside it (Drafts, then triage),
+ * the Drafts panel lying over the content in a narrow window, and the symbol viewer's bar
+ * (`.titlebar-corner`). The room is a last flex item, inside the header's own padding and gap, so
+ * its items end that much before the buttons. */
+html[data-platform="windows"]
+  .app-frame:not(:has(> [data-side-panel="beside"]))
+  .titlebar-main::after,
+html[data-platform="windows"]
+  [data-side-panel="beside"]:not(:has(~ [data-side-panel="beside"]))
+  > .titlebar::after,
+html[data-platform="windows"] [data-side-panel="over"] > .titlebar::after,
+html[data-platform="windows"] .titlebar-corner::after {
+  content: "";
+  flex: none;
+  align-self: stretch;
+  width: var(--window-controls-width);
+}
+
+/* Windows 11's caption buttons: 46×32, 10px Segoe glyphs; a light wash on hover and press, red
+ * behind Close. The width comes from `--window-controls-width` (three buttons of
+ * `WINDOW_CONTROL_WIDTH` in `platform.ts`, the room the headers keep too); the height is the title
+ * bar's (`.titlebar`). Above everything that may reach the corner (dialogs, the symbol viewer),
+ * and never a drag region. The maximize button gets `.is-hovered` from the Snap Layouts overlay,
+ * which takes its pointer (`windowControls.tsx`). */
+.window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 200;
+  display: flex;
+  /* `.titlebar`'s height. */
+  height: 32px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.window-control {
+  display: flex;
+  width: calc(var(--window-controls-width) / 3);
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: rgb(var(--fg));
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+/* Dimmed while another window is active; a hovered button shows as usual. */
+.window-controls[data-inactive] .window-control:not(:hover):not(.is-hovered) {
+  color: rgb(var(--fg) / 0.45);
+}
+.window-control:hover,
+.window-control.is-hovered {
+  background: rgb(var(--fg) / 0.08);
+  color: rgb(var(--fg));
+}
+.window-control:active {
+  background: rgb(var(--fg) / 0.12);
+}
+.window-control-close:hover,
+.window-control-close.is-hovered {
+  background: #c42b1c;
+  color: #fff;
+}
+.window-control-close:active {
+  background: #b22a1b;
+  color: #fff;
 }
 
 ::-webkit-scrollbar {

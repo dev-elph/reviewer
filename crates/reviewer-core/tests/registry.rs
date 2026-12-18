@@ -341,3 +341,28 @@ fn a_clone_that_disappeared_keeps_its_repository_with_no_folders() {
 
     assert!(core.repository(id).unwrap().folders.is_empty());
 }
+
+#[test]
+fn registering_a_differently_spelled_path_finds_the_same_repository() {
+    let sandbox = Sandbox::new();
+    let clone = sandbox.clone_of("widgets", "git@github.com:acme/widgets.git");
+    let core = sandbox.open_core();
+    let first = core.register_repository(&clone).unwrap();
+
+    // Windows: drive letter lower-cased and `\` replaced by `/`; unix: the clone path + "/.".
+    #[cfg(windows)]
+    let respelled = {
+        let text = path_str(&clone).replace('\\', "/");
+        let mut chars = text.chars();
+        let drive = chars.next().unwrap().to_ascii_lowercase();
+        std::path::PathBuf::from(format!("{drive}{}", chars.as_str()))
+    };
+    #[cfg(not(windows))]
+    let respelled = clone.join(".");
+
+    let second = core.register_repository(&respelled).unwrap();
+
+    assert_eq!(second.outcome, RegistrationOutcome::AlreadyRegistered);
+    assert_eq!(second.repository.id, first.repository.id);
+    assert_eq!(core.list_repositories().unwrap().len(), 1);
+}

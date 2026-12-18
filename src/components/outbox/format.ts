@@ -1,6 +1,7 @@
 import type { OutboxItem, OutboxThread, ReactionSubject, ThreadAction } from "../../lib/core";
 import { EMOJI } from "../conversation/Reactions";
 import { describeLines } from "../drafts/format";
+import { isMod, isOtherMod } from "../../lib/keys";
 
 /** "Queued reply", "Queued resolve", "Queued comment", "Queued reaction". */
 export function itemLabel(item: OutboxItem): string {
@@ -64,15 +65,15 @@ export function followsText(action: ThreadAction): string {
   return action === "resolve" ? "then resolves the thread" : "then unresolves the thread";
 }
 
-/** Whether a keyboard event is ⌘↵ (queue) or ⌘⇧↵ (send now). */
+/** Whether a keyboard event is ⌘↵ (queue) or ⌘⇧↵ (send now); Ctrl on Windows. */
 export function submitKey(event: {
   key: string;
   metaKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
   ctrlKey: boolean;
-}): "queue" | "sendNow" | null {
-  if (event.key !== "Enter" || !event.metaKey || event.altKey || event.ctrlKey) return null;
+}, mac?: boolean): "queue" | "sendNow" | null {
+  if (event.key !== "Enter" || !isMod(event, mac) || event.altKey || isOtherMod(event, mac)) return null;
   return event.shiftKey ? "sendNow" : "queue";
 }
 

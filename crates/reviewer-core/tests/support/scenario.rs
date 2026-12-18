@@ -7,6 +7,7 @@
 //! origin, so every fetch — Reviewer's, and the user's own `git fetch` — stays on this machine.
 //! [`Scenario::set_offline`] makes both GitHub and the stand-in fail the way they do offline.
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,9 +58,11 @@ esac
             ),
         )
         .expect("write fake ssh");
+        #[cfg(unix)]
         std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755))
             .expect("make fake ssh executable");
-        let ssh = ssh.to_string_lossy().into_owned();
+        // Git for Windows runs `core.sshCommand` through its own `sh`, which wants `/` separators.
+        let ssh = ssh.to_string_lossy().replace('\\', "/");
         fx.clone_git(&["config", "core.sshCommand", &ssh]);
         fx.clone_git(&["config", "ssh.variant", "ssh"]);
         fx.clone_git(&["remote", "set-url", "origin", GITHUB_URL]);

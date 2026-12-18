@@ -318,7 +318,7 @@ fn folder_name(name: &str) -> String {
 /// Canonicalizes as much of `path` as exists, so `/var/…` and `/private/var/…` compare equal on
 /// macOS even for a folder that is gone.
 fn normalize(path: &Path) -> PathBuf {
-    if let Ok(canonical) = path.canonicalize() {
+    if let Ok(canonical) = dunce::canonicalize(path) {
         return canonical;
     }
     match (path.parent(), path.file_name()) {

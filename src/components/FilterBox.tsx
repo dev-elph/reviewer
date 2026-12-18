@@ -8,6 +8,7 @@ import { SearchIcon, XIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { forwardRef, useEffect, type RefObject } from "react";
 import { Kbd, focusRing } from "./ui";
+import { isCommand } from "../lib/keys";
 
 export const FilterBox = forwardRef<
   HTMLInputElement,
@@ -86,7 +87,7 @@ export function useFilterShortcut(input: RefObject<HTMLInputElement>, active: bo
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = isCommand(event);
       if (command && event.key.toLowerCase() === "f") {
         event.preventDefault();
         input.current?.focus();

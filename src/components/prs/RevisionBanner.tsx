@@ -12,6 +12,7 @@ import { openDraftTriage } from "../triage/store";
 import { Button, IconButton } from "../ui";
 import { absoluteTime, relativeTime, revisionName, useNow } from "./format";
 import { RefreshIcon } from "./icons";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 /** How long a merged or closed PR keeps its commits in the clone (`REFS_KEPT_DAYS` in the core). */
 const REFS_KEPT_DAYS = 14;
@@ -247,8 +248,8 @@ export function ClosedPrNotice({ pr }: { pr: FollowedPr }) {
       {pr.unpublishedDraftsWarning && (
         <span className="font-medium text-warning">
           You still have {plural(pr.drafts, "unpublished draft")} on it: publish{" "}
-          {pr.drafts === 1 ? "it" : "them"}, or {pr.drafts === 1 ? "it stays" : "they stay"} on
-          this Mac only.{" "}
+          {pr.drafts === 1 ? "it" : "them"}, or {pr.drafts === 1 ? "it stays" : "they stay"} on{" "}
+          {THIS_COMPUTER} only.{" "}
         </span>
       )}
       {commits}
