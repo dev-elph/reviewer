@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  commentBoxSave,
   displayKeys,
   displayShortcut,
   displayShortcutsInText,
@@ -108,6 +109,33 @@ describe("displayKeys", () => {
   it("leaves entries without a modifier alone", () => {
     expect(displayKeys(["↑", "↓"], false)).toEqual(["↑", "↓"]);
     expect(displayKeys(["Esc"], false)).toEqual(["Esc"]);
+  });
+});
+
+describe("commentBoxSave", () => {
+  const enter = (o: Parameters<typeof key>[0]) => ({ ...key(o), key: "Enter" });
+
+  it("saves with ⌘↵ and keeps a note with ⌥⌘↵ on macOS", () => {
+    expect(commentBoxSave(enter({ metaKey: true }), true)).toBe("save");
+    expect(commentBoxSave(enter({ metaKey: true, altKey: true }), true)).toBe("note");
+    expect(commentBoxSave(enter({ ctrlKey: true }), true)).toBeNull();
+    expect(commentBoxSave(enter({ altKey: true }), true)).toBeNull();
+  });
+
+  it("saves with Ctrl+Enter and keeps a note with Alt+Enter on Windows", () => {
+    expect(commentBoxSave(enter({ ctrlKey: true }), false)).toBe("save");
+    expect(commentBoxSave(enter({ altKey: true }), false)).toBe("note");
+    expect(commentBoxSave(enter({ metaKey: true }), false)).toBeNull();
+  });
+
+  it("ignores AltGr+Enter (Ctrl+Alt) on Windows", () => {
+    expect(commentBoxSave(enter({ ctrlKey: true, altKey: true }), false)).toBeNull();
+  });
+
+  it("ignores Enter alone and other keys", () => {
+    expect(commentBoxSave(enter({}), true)).toBeNull();
+    expect(commentBoxSave(enter({}), false)).toBeNull();
+    expect(commentBoxSave({ ...key({ ctrlKey: true }), key: "s" }, false)).toBeNull();
   });
 });
 

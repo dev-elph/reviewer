@@ -40,6 +40,21 @@ export function isCommandAlt(e: KeyLike, mac: boolean = IS_MAC): boolean {
   return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
 }
 
+/**
+ * The comment box's save chords: ⌘↵ saves, ⌥⌘↵ keeps the text as a private note. Elsewhere
+ * Ctrl+Enter and Alt+Enter, as `isCommandAlt` has it; Ctrl+Alt+Enter is AltGr there and does
+ * nothing. Null when the key isn't one of them.
+ */
+export function commentBoxSave(
+  e: KeyLike & { key: string },
+  mac: boolean = IS_MAC,
+): "save" | "note" | null {
+  if (e.key !== "Enter") return null;
+  if (mac) return e.metaKey ? (e.altKey ? "note" : "save") : null;
+  if (isCommandAlt(e, mac)) return "note";
+  return isModHeld(e, mac) ? "save" : null;
+}
+
 // A run of macOS modifier glyphs, then (optionally) the key it is held with.
 const CHORD =
   /([⌘⌥⌃⇧]+)(-click(?![A-Za-z])|↵|⌫|[←→↑↓]|(?:Esc|Space|Tab)(?![A-Za-z])|[A-Za-z0-9](?![A-Za-z])|\.|,(?=\)|\s*$))?/g;

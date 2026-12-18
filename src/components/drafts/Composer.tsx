@@ -6,8 +6,7 @@ import { errorMessage } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
 import { AttachButton, useAttach } from "../conversation/attach";
 import { Button, Kbd } from "../ui";
-import { isCommandAlt, isMod } from "../../lib/keys";
-import { IS_MAC } from "../../lib/platform";
+import { commentBoxSave } from "../../lib/keys";
 import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 /**
@@ -125,12 +124,11 @@ export function Composer({
     <div
       className="rounded-md border border-accent/50 bg-surface shadow-sm"
       onKeyDown={(event) => {
-        // ⌥⌘↵ saves a note; on Windows that's Alt+Enter (`isCommandAlt`: Ctrl+Alt is AltGr).
-        const asNote = IS_MAC ? event.metaKey && event.altKey : isCommandAlt(event);
-        if (event.key === "Enter" && (isMod(event) || asNote)) {
+        const how = commentBoxSave(event);
+        if (how) {
           event.preventDefault();
           event.stopPropagation();
-          void save(asNote ? onSaveNote : onSave);
+          void save(how === "note" ? onSaveNote : onSave);
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
