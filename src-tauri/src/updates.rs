@@ -119,9 +119,9 @@ pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, ErrorMess
 /// version's tag, else the update's own notes.
 async fn releases(app: &AppHandle, update: &Update) -> Vec<ReleaseNotes> {
     let from_changelog = match changelog_url(app, &update.version) {
-        Some(url) => read_changelog(&url).await.map(|changelog| {
-            since(&changelog, &update.current_version, &update.version)
-        }),
+        Some(url) => read_changelog(&url)
+            .await
+            .map(|changelog| since(&changelog, &update.current_version, &update.version)),
         None => None,
     };
     match from_changelog {
@@ -213,7 +213,9 @@ fn since(changelog: &str, current: &str, target: &str) -> Vec<ReleaseNotes> {
             notes: String::new(),
         });
     }
-    let first_is_target = releases.first().is_some_and(|first| first.version == target);
+    let first_is_target = releases
+        .first()
+        .is_some_and(|first| first.version == target);
     if !reached_current || !first_is_target {
         return Vec::new();
     }
@@ -376,7 +378,10 @@ mod tests {
 ";
 
     fn versions(releases: &[ReleaseNotes]) -> Vec<&str> {
-        releases.iter().map(|release| release.version.as_str()).collect()
+        releases
+            .iter()
+            .map(|release| release.version.as_str())
+            .collect()
     }
 
     #[test]
