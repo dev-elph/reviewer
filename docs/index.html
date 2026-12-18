@@ -655,7 +655,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       <div class="cta">
         <a class="btn primary" href="https://github.com/dev-elph/reviewer/releases/latest/download/Reviewer.dmg">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-          <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.8</span></small></span>
+          <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.9</span></small></span>
         </a>
       </div>
       <p class="dl-note">macOS 11 or later, with git. <a href="#requirements">See what it needs</a></p>
@@ -1006,7 +1006,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     <div class="cta" style="margin-top:32px; justify-content:center">
       <a class="btn primary" href="https://github.com/dev-elph/reviewer/releases/latest/download/Reviewer.dmg">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-        <span class="dl-text"><span>Download Reviewer.dmg</span><small>Version <span data-version>0.1.8</span></small></span>
+        <span class="dl-text"><span>Download Reviewer.dmg</span><small>Version <span data-version>0.1.9</span></small></span>
       </a>
     </div>
   </div>
@@ -1021,8 +1021,13 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   </div>
   <div class="cl-body">
 <!-- changelog:start -->
+<section class="cl-version" id="v0.1.9">
+<h3>0.1.9 <span class="cl-latest">Latest</span> <span class="cl-date">18 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="added">Added</h4>
+<ul><li><b>Coding agents can mark changes viewed</b>: ask the agent connected over MCP to mark what you don't need to read (a rename repeated across hundreds of files, all the tests), and it marks those changes viewed in Reviewer with its reason. They stay recognisably the agent's: &quot;Agent · GenesisError → DomainError&quot; on their hunks, a line in the progress details, and a toolbar list of each batch with its files, to open a few and check, or to unmark the whole batch. Tests are the ones Guided puts last, your repository's own test globs included. An agent can only unmark what an agent marked.</li><li>The update dialog shows what's new in every version since yours, not only the newest (from the next update on).</li></ul>
+</section>
 <section class="cl-version" id="v0.1.8">
-<h3>0.1.8 <span class="cl-latest">Latest</span> <span class="cl-date">18 December 2026</span></h3>
+<h3>0.1.8 <span class="cl-date">18 December 2026</span></h3>
 <h4 class="cl-kind" data-kind="added">Added</h4>
 <ul><li><b>Private notes</b>: &quot;Save note&quot; (⌥⌘↵) in the comment box keeps what you wrote for yourself instead of as a draft. A note sits in the diff at its lines, takes replies, moves along when you move to new commits, and never goes to GitHub. Turn a note into a draft, or a draft into a note, in place. Notes go when you unfollow the PR.</li><li>Coding agents connected over MCP can read your notes, answer them and leave their own, marked &quot;Agent&quot;: ask yours to explain a PR and it can do it right at the code. Only you can change what you wrote.</li><li><b>Tests last</b>: an option in Guided's view options that puts every test in one section at the end, instead of next to the code it tests.</li></ul>
 <h4 class="cl-kind" data-kind="fixed">Fixed</h4>
