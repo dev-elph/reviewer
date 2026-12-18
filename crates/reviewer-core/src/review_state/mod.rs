@@ -25,6 +25,12 @@
 //! - **Derived upwards.** Display hunks and files are applied when all their blocks are, and
 //!   partially applied when some are. A file shown as a single item (binary change, pure rename,
 //!   noise file, other content-less change) has exactly one block and counts as one hunk.
+//! - **Marked by an agent** (stories 263–266): a coding agent can mark blocks viewed over MCP
+//!   when the user asks it to (a mechanical change repeated across files), with a reason. The
+//!   record says so ([`AppliedBy::Agent`], with the reason), wherever it is matched, so the user
+//!   sees what they didn't read themselves; progress counts it, and tells how much of it is an
+//!   agent's. Records keep who made them: a block already viewed stays the user's (or the agent's)
+//!   when the other marks it too.
 
 mod head_lines;
 mod recheck;
@@ -98,6 +104,31 @@ pub enum MatchScope {
     Repository,
 }
 
+/// Who marked a block viewed: the user in Reviewer, or a coding agent over MCP.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AppliedBy {
+    #[default]
+    You,
+    Agent,
+}
+
+impl AppliedBy {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            AppliedBy::You => "you",
+            AppliedBy::Agent => "agent",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Self {
+        match name {
+            "agent" => AppliedBy::Agent,
+            _ => AppliedBy::You,
+        }
+    }
+}
+
 /// Where a block's applied state came from, for the badge "applied in #4 · a1b2c3d" (the UI
 /// names revisions by their short head commit, never by number).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -112,6 +143,10 @@ pub struct AppliedSource {
     /// The PR's title: its current one while it is followed, else the one it had when the block
     /// was applied. `None` if unknown.
     pub title: Option<String>,
+    /// Who marked it viewed.
+    pub by: AppliedBy,
+    /// An agent's reason ("GenesisError → DomainError"); `None` for the user's own.
+    pub reason: Option<String>,
 }
 
 /// An applied block of the revision being reviewed.
@@ -178,6 +213,10 @@ pub struct FileProgress {
     pub total_hunks: u32,
     pub applied_blocks: u32,
     pub total_blocks: u32,
+    /// Of the applied hunks, those with a block an agent marked viewed (see
+    /// [`AppliedBy::Agent`]), and of the applied blocks, those an agent marked.
+    pub agent_hunks: u32,
+    pub agent_blocks: u32,
 }
 
 /// How far the review of a PR's revision is: per file, and in total.
@@ -193,6 +232,9 @@ pub struct ReviewProgress {
     pub total_hunks: u32,
     pub applied_blocks: u32,
     pub total_blocks: u32,
+    /// Of the applied hunks and blocks, those an agent marked (see [`FileProgress`]).
+    pub agent_hunks: u32,
+    pub agent_blocks: u32,
 }
 
 /// The applied state of one revision of a followed PR.
@@ -268,6 +310,19 @@ impl Core {
         number: u64,
         blocks: &[BlockId],
     ) -> Result<ReviewState> {
+        self.apply_blocks_as(repository_id, number, blocks, AppliedBy::You, None)
+    }
+
+    /// [`Core::apply_blocks`], recording who marked the blocks viewed: an agent gives its reason.
+    /// Blocks already applied keep their record, whoever made it.
+    pub fn apply_blocks_as(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        blocks: &[BlockId],
+        by: AppliedBy,
+        reason: Option<&str>,
+    ) -> Result<ReviewState> {
         let followed = self.followed_pull_request(repository_id, number)?;
         let pinned = &followed.pinned_revision;
         let revision = self.pinned_revision(repository_id, number)?;
@@ -285,6 +340,8 @@ impl Core {
             revision: pinned.number,
             head_oid: &pinned.head_oid,
             title: &followed.title,
+            by,
+            reason,
         };
         self.store
             .with(|conn| store::insert(conn, repository_id, &source, &records))?;
@@ -361,10 +418,15 @@ fn review_state(
 ) -> ReviewState {
     let applied = counted(diff, applied, reopened, lines);
     let is_applied = |id: &BlockId| applied.contains_key(id);
+    let by_agent = |id: &BlockId| {
+        applied
+            .get(id)
+            .is_some_and(|source| source.by == AppliedBy::Agent)
+    };
     let files: Vec<FileProgress> = diff
         .files
         .iter()
-        .map(|file| file_progress(file, is_applied))
+        .map(|file| file_progress(file, is_applied, by_agent))
         .collect();
     let sum = |field: fn(&FileProgress) -> u32| files.iter().map(field).sum();
     let progress = ReviewProgress {
@@ -377,6 +439,8 @@ fn review_state(
         total_hunks: sum(|file| file.total_hunks),
         applied_blocks: sum(|file| file.applied_blocks),
         total_blocks: sum(|file| file.total_blocks),
+        agent_hunks: sum(|file| file.agent_hunks),
+        agent_blocks: sum(|file| file.agent_blocks),
         files,
     };
     ReviewState {
@@ -459,7 +523,12 @@ fn reopened_block(
     }
 }
 
-fn file_progress(file: &git::FileDiff, is_applied: impl Fn(&BlockId) -> bool) -> FileProgress {
+/// `by_agent`: the block is applied through an agent's record.
+fn file_progress(
+    file: &git::FileDiff,
+    is_applied: impl Fn(&BlockId) -> bool,
+    by_agent: impl Fn(&BlockId) -> bool,
+) -> FileProgress {
     let state: AppliedState = file.state(&is_applied).into();
     // Noise files keep their display hunks in the git diff, but the viewer shows them collapsed
     // into their single block, like binary changes and pure renames.
@@ -482,6 +551,18 @@ fn file_progress(file: &git::FileDiff, is_applied: impl Fn(&BlockId) -> bool) ->
             hunks.len() as u32,
         )
     };
+    let agent_hunks = if single_item {
+        u32::from(state == AppliedState::Applied && file.blocks.iter().any(|b| by_agent(&b.id)))
+    } else {
+        hunks
+            .iter()
+            .enumerate()
+            .filter(|(index, hunk)| {
+                **hunk == AppliedState::Applied
+                    && file.hunk_blocks(*index).any(|block| by_agent(&block.id))
+            })
+            .count() as u32
+    };
     FileProgress {
         path: file.path().to_owned(),
         state,
@@ -494,5 +575,11 @@ fn file_progress(file: &git::FileDiff, is_applied: impl Fn(&BlockId) -> bool) ->
             .filter(|block| is_applied(&block.id))
             .count() as u32,
         total_blocks: file.blocks.len() as u32,
+        agent_hunks,
+        agent_blocks: file
+            .blocks
+            .iter()
+            .filter(|block| by_agent(&block.id))
+            .count() as u32,
     }
 }

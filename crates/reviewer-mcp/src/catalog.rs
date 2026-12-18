@@ -1,7 +1,7 @@
 //! The tools an agent can call: their names, descriptions and argument schemas, in one place.
 //! The bridge lists them (`tools/list`) without the app; the core's dispatcher matches calls to
 //! them by [`Tool::from_name`]. Only reads, and writes that stay in Reviewer (drafts, private notes,
-//! queued replies and reactions): nothing here reaches GitHub (story 247).
+//! queued replies and reactions, viewed changes): nothing here reaches GitHub (story 247).
 
 use serde_json::{Value, json};
 
@@ -26,6 +26,8 @@ pub enum Tool {
     ReplyToNote,
     UpdateNote,
     DeleteNote,
+    ListChangeBlocks,
+    SetViewed,
 }
 
 /// GitHub's reactions, as tools name them.
@@ -41,7 +43,7 @@ pub const REACTIONS: [&str; 8] = [
 ];
 
 impl Tool {
-    pub const ALL: [Tool; 19] = [
+    pub const ALL: [Tool; 21] = [
         Tool::ListPullRequests,
         Tool::GetPullRequest,
         Tool::GetCurrentView,
@@ -61,6 +63,8 @@ impl Tool {
         Tool::ReplyToNote,
         Tool::UpdateNote,
         Tool::DeleteNote,
+        Tool::ListChangeBlocks,
+        Tool::SetViewed,
     ];
 
     pub fn name(self) -> &'static str {
@@ -84,6 +88,8 @@ impl Tool {
             Tool::ReplyToNote => "reply_to_note",
             Tool::UpdateNote => "update_note",
             Tool::DeleteNote => "delete_note",
+            Tool::ListChangeBlocks => "list_change_blocks",
+            Tool::SetViewed => "set_viewed",
         }
     }
 
@@ -106,6 +112,7 @@ impl Tool {
                 | Tool::ReplyToNote
                 | Tool::UpdateNote
                 | Tool::DeleteNote
+                | Tool::SetViewed
         )
     }
 
@@ -130,6 +137,8 @@ impl Tool {
             Tool::ReplyToNote => "Reply in a private note",
             Tool::UpdateNote => "Edit your text in a private note",
             Tool::DeleteNote => "Delete your text from a private note",
+            Tool::ListChangeBlocks => "List the changes and what's viewed",
+            Tool::SetViewed => "Mark changes viewed",
         }
     }
 
@@ -222,6 +231,29 @@ impl Tool {
             Tool::DeleteNote => {
                 "Deletes an entry an agent wrote in a private note, by the entry's id; the note goes \
                  with its last entry. The user's own entries can't be deleted."
+            }
+            Tool::ListChangeBlocks => {
+                "A PR's change blocks on the pinned revision: each run of removed and added lines \
+                 (a diff without context lines), the unit Reviewer keeps \"Viewed\" for; a hunk the \
+                 user sees is viewed once all its blocks are. Each block has an id (for \
+                 set_viewed), its file, its hunk (1 is the file's first), its lines (old side at \
+                 merge_base, new side at head), whether it is viewed and by whom (the user, or an \
+                 agent with its reason), and its text: the removed lines (-), then the added ones \
+                 (+). Blocks over 40 lines and whole-file changes (binary, renamed only, generated) \
+                 come without text (truncated): read them from the repository. Filter by path (a \
+                 file, or a folder such as src/errors/) and by viewed. Long lists come in pages: \
+                 pass next_cursor back as cursor."
+            }
+            Tool::SetViewed => {
+                "Marks change blocks viewed for the user (or not viewed), by their ids from \
+                 list_change_blocks. Only when the user asks, for changes they described (a rename \
+                 repeated across files, say): a viewed block reads as plain resulting code, so they \
+                 won't read it. Give a short reason they'll recognise (\"GenesisError → \
+                 DomainError\"): Reviewer shows it on those blocks, marked as an agent's, and the \
+                 user can unmark the batch by it. Blocks already viewed stay as they are. viewed: \
+                 false unmarks only what an agent marked; the user's own stay viewed. Ids the \
+                 pinned revision doesn't have (the user moved to another) come back as not_found. \
+                 Nothing reaches GitHub."
             }
         }
     }
@@ -332,6 +364,22 @@ impl Tool {
                 "required": ["entry_id"],
                 "additionalProperties": false
             }),
+            Tool::ListChangeBlocks => pr(json!({
+                "path": { "type": "string", "description": "Only files whose path starts with this: a file, or a folder such as src/errors/.", "optional": true },
+                "viewed": { "type": "boolean", "description": "Only viewed blocks (true) or only blocks not viewed yet (false).", "optional": true },
+                "cursor": { "type": "string", "description": "next_cursor from the previous page.", "optional": true },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Most blocks in a page (200 if left out); a page also ends before its text gets long.", "optional": true }
+            })),
+            Tool::SetViewed => pr(json!({
+                "blocks": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "description": "Block ids from list_change_blocks."
+                },
+                "viewed": { "type": "boolean", "description": "true marks them viewed, false unmarks what an agent marked." },
+                "reason": { "type": "string", "description": "Why the user needn't read them, in a few words they'll recognise. Required to mark viewed.", "optional": true }
+            })),
         }
     }
 
@@ -347,7 +395,7 @@ impl Tool {
                 "title": self.title(),
                 "readOnlyHint": !writes,
                 "destructiveHint": matches!(self, Tool::DeleteDraft | Tool::DeleteQueuedItem | Tool::DeleteNote),
-                "idempotentHint": !writes || matches!(self, Tool::UpdateDraft | Tool::UpdateQueuedReply | Tool::DeleteDraft | Tool::DeleteQueuedItem | Tool::UpdateNote | Tool::DeleteNote),
+                "idempotentHint": !writes || matches!(self, Tool::UpdateDraft | Tool::UpdateQueuedReply | Tool::DeleteDraft | Tool::DeleteQueuedItem | Tool::UpdateNote | Tool::DeleteNote | Tool::SetViewed),
                 "openWorldHint": false
             }
         })

@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use reviewer_git::{BlockId, BlockKind, ChangeBlock};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::{AppliedSource, MatchScope};
+use super::{AppliedBy, AppliedSource, MatchScope};
 use crate::error::{CoreError, Result};
 use crate::registry::RepositoryId;
 
@@ -19,6 +19,9 @@ pub(super) struct Source<'a> {
     pub head_oid: &'a str,
     /// The PR's title, kept for the badge once the PR is no longer followed.
     pub title: &'a str,
+    /// Who marks the blocks viewed, and an agent's reason.
+    pub by: AppliedBy,
+    pub reason: Option<&'a str>,
 }
 
 /// A reopened block as stored: what had been applied before, and where.
@@ -53,8 +56,8 @@ pub(super) fn insert(
         let mut stmt = tx.prepare(
             "INSERT INTO applied_blocks
                  (repository_id, pr_number, revision, head_oid, path, hash, occurrence, kind,
-                  normalized, pr_title)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                  normalized, pr_title, applied_by, reason)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT (repository_id, pr_number, path, hash, occurrence) DO NOTHING",
         )?;
         for block in blocks {
@@ -69,6 +72,8 @@ pub(super) fn insert(
                 kind_name(block.kind),
                 block.normalized,
                 source.title,
+                source.by.name(),
+                source.reason,
             ])?;
         }
     }
@@ -171,7 +176,7 @@ pub(super) fn applied(
     // Ordered from least to most preferred: later rows replace earlier ones below.
     let mut stmt = conn.prepare(&format!(
         "SELECT a.path, a.hash, a.occurrence, a.pr_number, a.revision, a.head_oid, a.applied_at,
-                {title}
+                {title}, a.applied_by, a.reason
            FROM applied_blocks a
           WHERE a.repository_id = ?1 AND a.path = ?4 AND (?2 IS NULL OR a.pr_number = ?2)
             AND (a.pr_number = ?3 OR NOT EXISTS (
@@ -198,6 +203,8 @@ pub(super) fn applied(
                         head_oid: row.get(5)?,
                         applied_at: row.get(6)?,
                         title: row.get(7)?,
+                        by: AppliedBy::from_name(&row.get::<_, String>(8)?),
+                        reason: row.get(9)?,
                     },
                 ))
             },
@@ -219,7 +226,7 @@ pub(crate) fn reopened(
     let mut stmt = conn.prepare(&format!(
         "SELECT r.path, r.hash, r.occurrence, r.previous, r.source_pr_number, r.source_revision,
                 r.source_head_oid, r.source_applied_at,
-                {title}
+                {title}, r.source_applied_by, r.source_reason
            FROM reopened_blocks r
           WHERE r.repository_id = ?1 AND r.pr_number = ?2",
         title = title_of(
@@ -244,6 +251,8 @@ pub(crate) fn reopened(
                     head_oid: row.get(6)?,
                     applied_at: row.get(7)?,
                     title: row.get(8)?,
+                    by: AppliedBy::from_name(&row.get::<_, String>(9)?),
+                    reason: row.get(10)?,
                 },
             },
         ))
@@ -266,8 +275,9 @@ pub(crate) fn replace_reopened(
     let mut stmt = conn.prepare(
         "INSERT INTO reopened_blocks
              (repository_id, pr_number, path, hash, occurrence, previous, source_pr_number,
-              source_revision, source_head_oid, source_applied_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+              source_revision, source_head_oid, source_applied_at, source_applied_by,
+              source_reason)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
     )?;
     for (id, block) in reopened {
         stmt.execute(params![
@@ -281,6 +291,8 @@ pub(crate) fn replace_reopened(
             block.source.revision,
             block.source.head_oid,
             block.source.applied_at,
+            block.source.by.name(),
+            block.source.reason,
         ])?;
     }
     Ok(())
@@ -359,6 +371,8 @@ mod tests {
             revision,
             head_oid: "0123456789abcdef0123456789abcdef01234567",
             title: "A PR",
+            by: AppliedBy::You,
+            reason: None,
         }
     }
 
@@ -476,6 +490,63 @@ mod tests {
             .unwrap();
         assert_eq!(again.get(&c.id).map(|s| s.number), Some(1));
         assert!(!again.contains_key(&b.id), "b stays overridden");
+    }
+
+    /// An agent's records say so, with its reason, and so does a block reopened from one.
+    #[test]
+    fn records_keep_who_marked_them_and_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let repository = repository(&store);
+        let (mine, agents) = (block("a.py", "aaaa", 0), block("a.py", "bbbb", 0));
+        let by_agent = Source {
+            by: AppliedBy::Agent,
+            reason: Some("GenesisError → DomainError"),
+            ..source(1, 1)
+        };
+        store
+            .with(|conn| {
+                insert(conn, repository, &source(1, 1), &[&mine])?;
+                insert(conn, repository, &by_agent, &[&agents])?;
+                // The user marking it too keeps the agent's record.
+                insert(conn, repository, &source(1, 1), &[&agents])
+            })
+            .unwrap();
+        let applied = store
+            .with(|conn| {
+                applied(
+                    conn,
+                    repository,
+                    1,
+                    MatchScope::Repository,
+                    &["a.py"].into(),
+                )
+            })
+            .unwrap();
+        let who = |id: &BlockId| (applied[id].by, applied[id].reason.clone());
+        assert_eq!(who(&mine.id), (AppliedBy::You, None));
+        assert_eq!(
+            who(&agents.id),
+            (AppliedBy::Agent, Some("GenesisError → DomainError".into()))
+        );
+
+        let reopened_from = Reopened {
+            previous: agents.normalized.clone(),
+            source: applied[&agents.id].clone(),
+        };
+        let now = block("a.py", "cccc", 0);
+        store
+            .with(|conn| {
+                replace_reopened(
+                    conn,
+                    repository,
+                    1,
+                    &[(now.id.clone(), reopened_from.clone())],
+                )
+            })
+            .unwrap();
+        let stored = store.with(|conn| reopened(conn, repository, 1)).unwrap();
+        assert_eq!(stored[&now.id], reopened_from);
     }
 
     #[test]
