@@ -46,7 +46,10 @@ const KNOWN: &[Known] = &[
     Known {
         id: "cursor",
         name: "Cursor",
-        usual: &[("LOCALAPPDATA", r"Programs\cursor\Cursor.exe")],
+        usual: &[
+            ("LOCALAPPDATA", r"Programs\cursor\Cursor.exe"),
+            ("ProgramFiles", r"cursor\Cursor.exe"),
+        ],
     },
 ];
 
@@ -228,6 +231,19 @@ mod tests {
                 .collect();
             assert!(removed.iter().any(|key| key == "ELECTRON_RUN_AS_NODE"));
             assert!(removed.iter().any(|key| key == "VSCODE_IPC_HOOK_CLI"));
+        }
+    }
+
+    #[test]
+    fn an_editor_installed_for_all_users_is_looked_for_too() {
+        for known in KNOWN {
+            for var in ["LOCALAPPDATA", "ProgramFiles"] {
+                assert!(
+                    known.usual.iter().any(|(root, _)| *root == var),
+                    "{} under %{var}%",
+                    known.name
+                );
+            }
         }
     }
 
