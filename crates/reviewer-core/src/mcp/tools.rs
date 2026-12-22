@@ -18,9 +18,9 @@ use crate::threads::{Thread, ThreadComment, ThreadFit, ThreadPosition};
 use crate::{ConversationItem, ReactionContent};
 
 /// Why a call failed, for the agent.
-type Outcome = std::result::Result<Value, String>;
+pub(super) type Outcome = std::result::Result<Value, String>;
 
-fn core_error(error: CoreError) -> String {
+pub(super) fn core_error(error: CoreError) -> String {
     ErrorMessage::from(error).message
 }
 
@@ -47,6 +47,8 @@ impl Core {
             Tool::ReplyToNote => self.tool_reply_to_note(&args),
             Tool::UpdateNote => self.tool_update_note(&args),
             Tool::DeleteNote => self.tool_delete_note(&args),
+            Tool::ListChangeBlocks => self.tool_list_change_blocks(&args),
+            Tool::SetViewed => self.tool_set_viewed(&args),
         };
         match outcome {
             Ok(value) => ToolResult::json(&value),
@@ -55,7 +57,10 @@ impl Core {
     }
 
     /// The followed PR the arguments name (`repository`, `number`).
-    fn named_pr(&self, args: &Args) -> std::result::Result<(Repository, FollowedPr), String> {
+    pub(super) fn named_pr(
+        &self,
+        args: &Args,
+    ) -> std::result::Result<(Repository, FollowedPr), String> {
         let name = args.string("repository")?;
         let number = args.number("number")?;
         let repository = self
@@ -623,19 +628,19 @@ fn reaction_content(name: &str) -> std::result::Result<ReactionContent, String> 
 }
 
 /// A call's arguments.
-struct Args<'a>(&'a Value);
+pub(super) struct Args<'a>(&'a Value);
 
 impl Args<'_> {
-    fn field(&self, key: &str) -> Option<&Value> {
+    pub(super) fn field(&self, key: &str) -> Option<&Value> {
         self.0.get(key).filter(|value| !value.is_null())
     }
 
-    fn string(&self, key: &str) -> std::result::Result<&str, String> {
+    pub(super) fn string(&self, key: &str) -> std::result::Result<&str, String> {
         self.optional_string(key)?
             .ok_or_else(|| format!("{key} is missing."))
     }
 
-    fn optional_string(&self, key: &str) -> std::result::Result<Option<&str>, String> {
+    pub(super) fn optional_string(&self, key: &str) -> std::result::Result<Option<&str>, String> {
         match self.field(key) {
             None => Ok(None),
             Some(Value::String(text)) if !text.trim().is_empty() => Ok(Some(text)),
@@ -693,11 +698,61 @@ impl Args<'_> {
         }
     }
 
-    fn optional_bool(&self, key: &str) -> std::result::Result<Option<bool>, String> {
+    pub(super) fn optional_bool(&self, key: &str) -> std::result::Result<Option<bool>, String> {
         match self.field(key) {
             None => Ok(None),
             Some(Value::Bool(value)) => Ok(Some(*value)),
             Some(_) => Err(format!("{key} must be true or false.")),
         }
+    }
+
+    pub(super) fn bool(&self, key: &str) -> std::result::Result<bool, String> {
+        self.optional_bool(key)?
+            .ok_or_else(|| format!("{key} is missing: true or false."))
+    }
+
+    /// A whole number from 1 to `max`, if given.
+    pub(super) fn optional_count(
+        &self,
+        key: &str,
+        max: u64,
+    ) -> std::result::Result<Option<u64>, String> {
+        match self.field(key) {
+            None => Ok(None),
+            Some(value) => value
+                .as_u64()
+                .filter(|count| (1..=max).contains(count))
+                .map(Some)
+                .ok_or_else(|| format!("{key} must be a whole number from 1 to {max}.")),
+        }
+    }
+
+    /// A non-empty list of strings, if given.
+    pub(super) fn optional_strings(
+        &self,
+        key: &str,
+    ) -> std::result::Result<Option<Vec<&str>>, String> {
+        if self.field(key).is_none() {
+            return Ok(None);
+        }
+        self.strings(key).map(Some)
+    }
+
+    /// A non-empty list of strings.
+    pub(super) fn strings(&self, key: &str) -> std::result::Result<Vec<&str>, String> {
+        let list = self
+            .field(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("{key} must be a list of ids."))?;
+        if list.is_empty() {
+            return Err(format!("{key} is empty."));
+        }
+        list.iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .ok_or_else(|| format!("{key} must be a list of ids (strings)."))
+            })
+            .collect()
     }
 }

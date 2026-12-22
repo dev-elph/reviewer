@@ -4,13 +4,14 @@
  * right.
  */
 import clsx from "clsx";
-import { FocusCenterIcon, SlidersIcon } from "@primer/octicons-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { CpuIcon, FocusCenterIcon, SlidersIcon } from "@primer/octicons-react";
+import { useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { SHOW_DRAFTS, SHOW_NOTES } from "../drafts/useComments";
 import { AnchoredPopover } from "../popover";
-import { IconButton, focusRing } from "../ui";
+import { Button, IconButton, focusRing } from "../ui";
 import { ONE_HUNK_AT_A_TIME, usePreference } from "./preferences";
-import type { ReviewProgressSummary } from "./review";
+import { RevealChange } from "./revealChange";
+import type { AgentMarks, ReviewProgressSummary } from "./review";
 
 /**
  * "Hide whitespace" (GitHub's `?w=1`): one global preference, remembered on this Mac. Every
@@ -100,6 +101,13 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
           className="space-y-0.5 px-3 py-2 text-xs tabular-nums"
         >
           <p className={clsx("font-medium", done ? "text-success" : "text-fg")}>{summary}</p>
+          {!!progress.agentHunks && (
+            <p className="text-subtle">
+              {progress.agentHunks === hunks.applied
+                ? "All of them marked by a coding agent"
+                : `${progress.agentHunks} of them marked by a coding agent`}
+            </p>
+          )}
           <p className="text-muted">
             {filesLeft === 0
               ? "No files left"
@@ -119,6 +127,107 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
               <span className="font-sans">lines left</span>
             </p>
           )}
+        </AnchoredPopover>
+      )}
+    </>
+  );
+}
+
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/**
+ * What coding agents marked viewed in this PR, by reason (stories 263–266): a toolbar icon while
+ * there is any. Its popover lists each batch with its files: open one to check what the agent
+ * marked (it opens at the first change marked), or unmark the whole batch to read it yourself.
+ */
+export function AgentMarksButton({ marks }: { marks: AgentMarks }) {
+  const reveal = useContext(RevealChange);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const total = marks.batches.reduce((sum, batch) => sum + batch.blocks, 0);
+  const close = () => {
+    setAnchor(null);
+    setConfirming(null);
+  };
+  return (
+    <>
+      <ToolbarIconButton
+        label={`Marked viewed by an agent: ${plural(total, "change", "changes")}`}
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        active
+        pressed={!!anchor}
+        onClick={(event) => (anchor ? close() : setAnchor(event.currentTarget))}
+      >
+        <CpuIcon size={14} />
+      </ToolbarIconButton>
+      {anchor && (
+        <AnchoredPopover
+          anchor={anchor}
+          align="end"
+          label="Marked viewed by an agent"
+          onDismiss={close}
+          className="max-h-[70vh] w-96 space-y-3 overflow-y-auto p-3 text-xs"
+        >
+          <p className="text-muted">
+            A coding agent marked these changes viewed: you haven't read them. Open a few to check;
+            unmark a batch to read it yourself.
+          </p>
+          {marks.batches.map((batch) => (
+            <section key={batch.reason} className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-fg" title={batch.reason}>
+                    {batch.reason || "No reason given"}
+                  </span>
+                  <span className="block tabular-nums text-subtle">
+                    {plural(batch.blocks, "change", "changes")} in{" "}
+                    {plural(batch.files.length, "file", "files")}
+                  </span>
+                </span>
+                <Button
+                  variant={confirming === batch.reason ? "danger" : "secondary"}
+                  className="!h-6 !px-2 !text-xs"
+                  onClick={() => {
+                    if (confirming !== batch.reason) {
+                      setConfirming(batch.reason);
+                      return;
+                    }
+                    marks.unmark(batch.reason);
+                    setConfirming(null);
+                  }}
+                >
+                  {confirming === batch.reason ? `Unmark ${batch.blocks}` : "Unmark"}
+                </Button>
+              </div>
+              <ul className="max-h-48 overflow-y-auto rounded-md ring-1 ring-inset ring-separator">
+                {batch.files.map((file) => {
+                  const slash = file.path.lastIndexOf("/");
+                  return (
+                    <li key={file.path}>
+                      <button
+                        type="button"
+                        disabled={!reveal}
+                        title={file.path}
+                        className="flex h-6 w-full items-center gap-2 px-2 text-left hover:bg-fg/[0.06] disabled:hover:bg-transparent"
+                        onClick={() => {
+                          reveal?.(file.path, file.line);
+                          close();
+                        }}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="text-fg">{file.path.slice(slash + 1)}</span>{" "}
+                          <span className="text-subtle">{file.path.slice(0, slash + 1)}</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-subtle">{file.blocks}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
         </AnchoredPopover>
       )}
     </>

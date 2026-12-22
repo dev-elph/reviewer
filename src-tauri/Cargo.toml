@@ -24,8 +24,9 @@ tauri-plugin-dialog = "2"
 # Links in the default browser and folders in Finder / File Explorer (`src/commands.rs`).
 tauri-plugin-opener = "2"
 reviewer-github.workspace = true
-# Updates from GitHub releases (`src/updates.rs`).
+# Updates from GitHub releases (`src/updates.rs`), and what's new in each version skipped.
 tauri-plugin-updater = "2"
+reqwest.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }

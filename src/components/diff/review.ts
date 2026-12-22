@@ -1,6 +1,7 @@
 /**
  * Applied state in the viewer: which change blocks of a followed PR are applied, and the hunk,
- * file and PR state that follows from them.
+ * file and PR state that follows from them, and which of them a coding agent marked (with its
+ * reason, stories 263–266).
  *
  * The core keys applied state on block identity; the viewer keeps the applied identities as a set
  * and derives everything else locally with the core's rules (a hunk or file is applied when all
@@ -27,6 +28,13 @@ import {
   type ReviewState,
 } from "../../lib/core";
 import type { LineCounts } from "./linesLeft";
+
+const REVIEW_STATE_CHANGED = "reviewer:review-state-changed";
+
+/** Applied state changed outside the viewer (an agent over MCP): open reviews reload it. */
+export function notifyReviewStateChanged() {
+  window.dispatchEvent(new Event(REVIEW_STATE_CHANGED));
+}
 
 /** The followed PR whose applied state the viewer shows and changes. */
 export interface ReviewTarget {
@@ -114,6 +122,10 @@ export function fileProgress(file: DiffFile, flags: boolean[]): Progress {
 
 export interface ReviewProgressSummary {
   hunks: Progress;
+  /** Of the applied hunks, those with a block a coding agent marked viewed. */
+  agentHunks?: number;
+  /** What agents marked viewed, by reason, to step through or unmark (stories 263–266). */
+  agent?: AgentMarks;
   files: Progress;
   /** Lines of the blocks not applied yet ("+A −B left"), and whether every block is applied. */
   left?: LineCounts & { done: boolean };
@@ -123,16 +135,92 @@ export interface ReviewProgressSummary {
   noiseFiles?: number;
 }
 
-export function reviewProgress(files: DiffFile[], flags: AppliedFlags): ReviewProgressSummary {
+export function reviewProgress(
+  files: DiffFile[],
+  flags: AppliedFlags,
+  agent?: PerBlock<AppliedSource> | null,
+): ReviewProgressSummary {
   const hunks = { applied: 0, total: 0 };
   const done = { applied: 0, total: files.length };
+  let agentHunks = 0;
   files.forEach((file, index) => {
     const progress = fileProgress(file, flags[index]);
     hunks.applied += progress.applied;
     hunks.total += progress.total;
     if (fileState(flags[index]) === "applied") done.applied++;
+    const marked = agent?.[index];
+    if (!marked?.some(Boolean)) return;
+    if (isSingleItem(file)) {
+      if (fileState(flags[index]) === "applied") agentHunks++;
+      return;
+    }
+    for (const hunk of file.hunks) {
+      if (hunk.blocks.length === 0 || stateOf(flags[index], hunk.blocks) !== "applied") continue;
+      if (hunk.blocks.some((block) => marked[block])) agentHunks++;
+    }
   });
-  return { hunks, files: done, noiseFiles: files.filter((file) => file.noise).length };
+  return {
+    hunks,
+    files: done,
+    noiseFiles: files.filter((file) => file.noise).length,
+    agentHunks,
+  };
+}
+
+/** One agent batch: the blocks an agent marked viewed for one reason. */
+export interface AgentBatch {
+  reason: string;
+  blocks: number;
+  /** Its files, in diff order, with the first of its lines there (null: a whole-file change). */
+  files: { path: string; blocks: number; line: number | null }[];
+}
+
+export interface AgentMarks {
+  /** Most blocks first. */
+  batches: AgentBatch[];
+  /** Unmarks a batch: its blocks read as not viewed again. */
+  unmark: (reason: string) => void;
+}
+
+/** Agents' marks grouped by reason (`agent`: per file, per block, as `files` lists them). */
+export function agentBatches(files: DiffFile[], agent: PerBlock<AppliedSource>): AgentBatch[] {
+  const batches = new Map<string, AgentBatch>();
+  files.forEach((file, index) => {
+    file.blocks.forEach((_, blockIndex) => {
+      const source = agent[index]?.[blockIndex];
+      if (!source) return;
+      const reason = source.reason ?? "";
+      let batch = batches.get(reason);
+      if (!batch) {
+        batch = { reason, blocks: 0, files: [] };
+        batches.set(reason, batch);
+      }
+      batch.blocks++;
+      const last = batch.files[batch.files.length - 1];
+      if (last?.path === file.path) last.blocks++;
+      else batch.files.push({ path: file.path, blocks: 1, line: blockLine(file, blockIndex) });
+    });
+  });
+  return [...batches.values()].sort((a, b) => b.blocks - a.blocks);
+}
+
+/** Where a text block is on the head side: its first line there, else its hunk's (a block that
+ * only removes lines); null for a file shown as a single item. */
+function blockLine(file: DiffFile, block: number): number | null {
+  if (isSingleItem(file)) return null;
+  const hunk = file.hunks.find((hunk) => hunk.blocks.includes(block));
+  if (!hunk) return null;
+  const line = hunk.lines.find((line) => line.block === block && line.newLine !== null);
+  return line?.newLine ?? hunk.newStart;
+}
+
+/** The blocks of `files` that agents marked viewed for `reason`. */
+export function batchBlocks(agent: PerBlock<AppliedSource>, reason: string): BlockAt[] {
+  return agent.flatMap((blocks, file) =>
+    blocks.flatMap((source, block) =>
+      source && (source.reason ?? "") === reason ? [{ file, block }] : [],
+    ),
+  );
 }
 
 export interface Review {
@@ -143,6 +231,11 @@ export interface Review {
    * another revision (the source badge); null for blocks applied right here, or not applied.
    */
   inherited: PerBlock<AppliedSource>;
+  /**
+   * Per file, per block: the mark of an applied block a coding agent marked viewed (with its
+   * reason, wherever it was marked); null for the others. Such blocks have no inherited badge.
+   */
+  agent: PerBlock<AppliedSource>;
   /** Per file, per block: the block reopened after a revision move, until applied again. */
   reopened: PerBlock<ReopenedBlock>;
   /** Applies (or un-applies) blocks of a file: indexes into the file's blocks. */
@@ -176,6 +269,8 @@ export function useReview(
     initial ? reopenedOf(initial) : new Map(),
   );
   const [error, setError] = useState<string | null>(null);
+  const appliedRef = useRef(applied);
+  appliedRef.current = applied;
 
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
@@ -191,6 +286,39 @@ export function useReview(
 
   const latest = useRef({ files, repositoryId, number: target?.number ?? null });
   latest.current = { files, repositoryId, number: target?.number ?? null };
+
+  /** One change asked for has settled: once they all have, take the core's word for what is
+   * applied (reloaded after a failure, or a change made elsewhere). */
+  const settle = useCallback(async (repositoryId: RepositoryId, number: number) => {
+    pending.current--;
+    if (pending.current > 0) return;
+    let state = settled.current;
+    if (reload.current) {
+      reload.current = false;
+      state = await core.reviewState(repositoryId, number).catch(() => null);
+    }
+    settled.current = null;
+    if (state && mounted.current && pending.current === 0) {
+      setAppliedKeys(keysOf(state));
+      setSources(sourcesOf(state));
+      setReopened(reopenedOf(state));
+    }
+  }, []);
+
+  // An agent marked blocks viewed (or unmarked them) over MCP: reload, after what's in flight.
+  const enabled = target !== null;
+  useEffect(() => {
+    if (!enabled) return;
+    const onChange = () => {
+      const { repositoryId, number } = latest.current;
+      if (number === null) return;
+      pending.current++;
+      reload.current = true;
+      queue.current = queue.current.then(() => settle(repositoryId, number));
+    };
+    window.addEventListener(REVIEW_STATE_CHANGED, onChange);
+    return () => window.removeEventListener(REVIEW_STATE_CHANGED, onChange);
+  }, [enabled, settle]);
 
   const setBlocksApplied = useCallback(
     (blocks: readonly BlockAt[], value: boolean) => {
@@ -211,10 +339,12 @@ export function useReview(
         return next;
       });
       if (value) {
-        // Applied here: no longer inherited, no longer reopened.
+        // Applied here: no longer inherited, no longer reopened. Blocks already applied keep
+        // their record (an agent's stays an agent's).
+        const already = appliedRef.current;
         const without = <T>(current: ReadonlyMap<string, T>) => {
           const next = new Map(current);
-          for (const id of ids) next.delete(blockKey(id));
+          for (const id of ids) if (!already.has(blockKey(id))) next.delete(blockKey(id));
           return next;
         };
         setSources(without);
@@ -237,24 +367,9 @@ export function useReview(
             if (mounted.current) setError(errorMessage(failure));
           },
         )
-        .then(async () => {
-          pending.current--;
-          if (pending.current > 0) return;
-          // Everything asked for has settled: take the core's word for what is applied.
-          let state = settled.current;
-          if (reload.current) {
-            reload.current = false;
-            state = await core.reviewState(repositoryId, number).catch(() => null);
-          }
-          settled.current = null;
-          if (state && mounted.current && pending.current === 0) {
-            setAppliedKeys(keysOf(state));
-            setSources(sourcesOf(state));
-            setReopened(reopenedOf(state));
-          }
-        });
+        .then(() => settle(repositoryId, number));
     },
-    [],
+    [settle],
   );
   const setApplied = useCallback(
     (file: number, blocks: readonly number[], value: boolean) =>
@@ -274,24 +389,34 @@ export function useReview(
         new Map(
           [...sources].filter(
             ([key, source]) =>
-              applied.has(key) && (source.number !== number || source.headOid !== head),
+              applied.has(key) &&
+              source.by !== "agent" &&
+              (source.number !== number || source.headOid !== head),
           ),
         ),
       ),
     [files, sources, applied, number, head],
+  );
+  const agent = useMemo(
+    () =>
+      perBlock(
+        files,
+        new Map([...sources].filter(([key, source]) => applied.has(key) && source.by === "agent")),
+      ),
+    [files, sources, applied],
   );
   const reopenedBlocks = useMemo(
     () => perBlock(files, new Map([...reopened].filter(([key]) => !applied.has(key)))),
     [files, reopened, applied],
   );
   const dismissError = useCallback(() => setError(null), []);
-  const enabled = target !== null;
   return useMemo(
     () =>
       enabled
         ? {
             flags,
             inherited,
+            agent,
             reopened: reopenedBlocks,
             setApplied,
             setBlocksApplied,
@@ -299,6 +424,16 @@ export function useReview(
             dismissError,
           }
         : null,
-    [enabled, flags, inherited, reopenedBlocks, setApplied, setBlocksApplied, error, dismissError],
+    [
+      enabled,
+      flags,
+      inherited,
+      agent,
+      reopenedBlocks,
+      setApplied,
+      setBlocksApplied,
+      error,
+      dismissError,
+    ],
   );
 }

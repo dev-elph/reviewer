@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 — 2026-12-18
+
+### Added
+- **Coding agents can mark changes viewed**: ask the agent connected over MCP to mark what you don't need to read (a rename repeated across hundreds of files, all the tests), and it marks those changes viewed in Reviewer with its reason. They stay recognisably the agent's: "Agent · GenesisError → DomainError" on their hunks, a line in the progress details, and a toolbar list of each batch with its files, to open a few and check, or to unmark the whole batch. Tests are the ones Guided puts last, your repository's own test globs included. An agent can only unmark what an agent marked.
+- The update dialog shows what's new in every version since yours, not only the newest (from the next update on).
+
 ## 0.1.8 — 2026-12-18
 
 ### Added

@@ -30,7 +30,7 @@ Personal, offline-first macOS and Windows desktop app for reviewing GitHub pull 
 - **Hashing:** SHA-256, hex-encoded.
 - **Never touch the user's working copy.** No checkout, no changes to HEAD, index or branches of any worktree. App refs live only under `refs/reviewer/`.
 - **Secrets** (the PAT) only in the macOS Keychain or Windows Credential Manager, never in SQLite or logs.
-- **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub, with one exception: the update check (`src-tauri/src/updates.rs`) downloads `latest.json` and the update from Reviewer's own public releases, anonymously (no token, no `gh`). Nothing else goes outside the catalog.
+- **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub, with one exception: the update check (`src-tauri/src/updates.rs`) downloads `latest.json` and the update from Reviewer's own public releases, and `CHANGELOG.md` at the new version's tag from Reviewer's own public repository (what's new in every version skipped), anonymously (no token, no `gh`). Nothing else goes outside the catalog.
 
 ## Core wiring (how the crates come together)
 

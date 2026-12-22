@@ -4061,9 +4061,10 @@ dependencies = [
 
 [[package]]
 name = "reviewer"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "keyring",
+ "reqwest 0.12.28",
  "reviewer-core",
  "reviewer-github",
  "reviewer-mcp",
@@ -4084,7 +4085,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-anchor"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "reviewer-git",
  "reviewer-github",
@@ -4096,7 +4097,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "base64 0.22.1",
  "dunce",
@@ -4118,7 +4119,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-git"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "dunce",
  "gix",
@@ -4132,7 +4133,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-github"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "reqwest 0.12.28",
  "serde",
@@ -4143,7 +4144,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-mcp"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -4153,7 +4154,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-structure"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "globset",
  "serde",
@@ -4182,7 +4183,7 @@ dependencies = [
 
 [[package]]
 name = "reviewer-testkit"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "dunce",
  "tempfile",

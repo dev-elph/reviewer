@@ -790,7 +790,13 @@ export interface AppliedSource {
   appliedAt: string;
   /** The PR's title (current while followed, else as it was when applied); null if unknown. */
   title: string | null;
+  /** Who marked it viewed: you, or a coding agent over MCP (stories 263–266). */
+  by: AppliedBy;
+  /** An agent's reason ("GenesisError → DomainError"); null for your own. */
+  reason: string | null;
 }
+
+export type AppliedBy = "you" | "agent";
 
 export interface AppliedBlock {
   id: BlockId;
@@ -807,6 +813,10 @@ export interface FileProgress {
   totalHunks: number;
   appliedBlocks: number;
   totalBlocks: number;
+  /** Of the applied hunks, those with a block an agent marked; of the applied blocks, an
+   * agent's. */
+  agentHunks: number;
+  agentBlocks: number;
 }
 
 export interface ReviewProgress {
@@ -817,6 +827,8 @@ export interface ReviewProgress {
   totalHunks: number;
   appliedBlocks: number;
   totalBlocks: number;
+  agentHunks: number;
+  agentBlocks: number;
 }
 
 /** The applied state of one revision of a followed PR. Local only, never sent to GitHub. */
@@ -1731,12 +1743,25 @@ export interface OpenedInEditor {
 // ─── Updates (mirror src-tauri `updates`) ───────────────────────────────────
 
 /** A newer version of Reviewer, from the latest GitHub release. */
+/** One version's section of CHANGELOG.md. */
+export interface ReleaseNotes {
+  version: string;
+  /** As the section's heading has it (`2026-12-18`). */
+  date: string | null;
+  /** Markdown, without the heading. */
+  notes: string;
+}
+
 export interface AvailableUpdate {
   version: string;
   /** The version running now. */
   currentVersion: string;
-  /** What's new: the version's section of CHANGELOG.md (markdown). */
-  notes: string | null;
+  /**
+   * What's new since `currentVersion`, newest first: this version's section of CHANGELOG.md and
+   * those of the versions skipped (story 267). Just this one's when the changelog couldn't be
+   * read; empty when the update has no notes.
+   */
+  releases: ReleaseNotes[];
   /** When it was released (RFC 3339). */
   date: string | null;
 }

@@ -346,6 +346,7 @@ fn shifted(line: u32, shift: i64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::review_state::AppliedBy;
 
     fn run(old_start: u32, old_lines: u32, new_start: u32, new_lines: u32) -> Run {
         Run {
@@ -396,6 +397,8 @@ mod tests {
                 head_oid: "0".repeat(40),
                 applied_at: String::new(),
                 title: None,
+                by: AppliedBy::You,
+                reason: None,
             },
         };
         let (a, b) = (

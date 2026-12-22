@@ -11,6 +11,7 @@ import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { notifyDraftsChanged, useDraftsChanged } from "./components/drafts/store";
 import { notifyNotesChanged } from "./components/notes/store";
+import { notifyReviewStateChanged } from "./components/diff/review";
 import { notifyOutboxChanged } from "./components/outbox/store";
 import { notifyThreadsChanged } from "./components/threads/store";
 import { notifyReactionsChanged } from "./components/conversation/Reactions";
@@ -181,9 +182,14 @@ export default function App() {
     return () => window.removeEventListener("focus", onFocus);
   }, [reloadRepositories, checkGitHub, githubStatus]);
 
-  // A coding agent changed drafts, notes, queued replies or reactions over MCP: show them at once.
+  // A coding agent changed drafts, notes, queued replies, reactions or viewed changes over MCP:
+  // show them at once.
   useEffect(() => {
-    const unlisten = onMcpChange(() => {
+    const unlisten = onMcpChange((change) => {
+      if (change.tool === "set_viewed") {
+        notifyReviewStateChanged();
+        return;
+      }
       notifyDraftsChanged();
       notifyNotesChanged();
       notifyOutboxChanged();
