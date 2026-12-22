@@ -4,10 +4,15 @@
  * them, then the shown view's header: each view sends its header here with `<TitleBarContent>`
  * (only while it's the one shown). The Drafts and triage panels keep their own headers, level with
  * it. Buttons in the title bar are compact (`.titlebar` in `index.css`).
+ *
+ * On Windows it is the window's title bar (there is no native one): the window controls
+ * (`windowControls.tsx`) lie over the top-right corner, and the title bar keeps their width free at
+ * its end while no panel sits beside it (`.titlebar-main` in `index.css`).
  */
 import clsx from "clsx";
 import { createContext, forwardRef, useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { IS_MAC } from "../lib/platform";
 import { SidebarIcon } from "./diff/icons";
 import { IconButton } from "./ui";
 
@@ -21,8 +26,11 @@ export const TitleBarSlot = Slot.Provider;
  * 18px, between what you see of each: the lights, the sidebar toggle's icon, a back button's
  * chevron (`TITLE_BAR_BACK`), the title. The toggle's icon sits 6px into its 24px box
  * (79 + 6 = 67 + 18) and ends 6px before the box's end; the slot's 12px make 18 before a title.
+ *
+ * Windows has no lights to clear (its window controls are at the right): 6px put the toggle's icon
+ * 12px from the edge (6 + 6).
  */
-const TRAFFIC_LIGHTS = 79;
+const TRAFFIC_LIGHTS = IS_MAC ? 79 : 6;
 
 /** A back button first in a view's title bar header (`TitleBarContent`): its chevron, 9px into
  * its box, 18px after the toggle's icon (the button takes 9px of the slot's padding back), and
@@ -42,7 +50,7 @@ export function TitleBar({
   return (
     <header
       data-tauri-drag-region
-      className="titlebar flex shrink-0 items-center border-b border-separator bg-window"
+      className="titlebar titlebar-main flex shrink-0 items-center border-b border-separator bg-window"
     >
       <div data-tauri-drag-region className="h-full shrink-0" style={{ width: TRAFFIC_LIGHTS }} />
       <IconButton

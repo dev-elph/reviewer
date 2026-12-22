@@ -1,24 +1,36 @@
-//! The restricted GitHub token (ticket 31), kept only in the macOS Keychain (service: the app's
-//! bundle identifier, `dev.elph.reviewer`; account `github-token`), and the choice
-//! between it and the `gh` CLI login.
+//! The restricted GitHub token (ticket 31), kept only in the macOS Keychain or Windows Credential
+//! Manager (service: the app's bundle identifier, `dev.elph.reviewer`; account `github-token`),
+//! and the choice between it and the `gh` CLI login.
 //!
 //! The token never leaves Rust except as [`TokenStatus`] ("set" plus its last four characters),
 //! and it is never logged or stored in SQLite. This module is deliberately thin and untested: it
 //! needs the real Keychain. The mode and read-only flag live in the core.
 
-use std::sync::{Arc, Once, OnceLock};
+#[cfg(target_os = "macos")]
+use std::sync::Once;
+use std::sync::{Arc, OnceLock};
 
 use keyring::Entry;
 use reviewer_core::{AccessMode, Core, ErrorMessage, GitHubAccess, SharedGitHub};
 use reviewer_github::{Client, PatTransport};
+#[cfg(target_os = "macos")]
 use security_framework::item::{ItemClass, ItemSearchOptions, Reference, SearchResult};
+#[cfg(target_os = "macos")]
 use security_framework::os::macos::passwords::find_generic_password;
 use serde::Serialize;
 
-use crate::identity::{IDENTIFIER, PREVIOUS_IDENTIFIER};
+use crate::identity::IDENTIFIER;
+#[cfg(target_os = "macos")]
+use crate::identity::PREVIOUS_IDENTIFIER;
 use crate::shell_path;
 
 const ACCOUNT: &str = "github-token";
+
+/// Where the token is kept, as the error text names it.
+#[cfg(target_os = "macos")]
+const STORE: &str = "the macOS Keychain";
+#[cfg(not(target_os = "macos"))]
+const STORE: &str = "Windows Credential Manager";
 
 /// The Keychain service: the bundle identifier, so a build with another identifier (a demo
 /// instance) keeps its own token and never reads the regular app's.
@@ -56,10 +68,7 @@ fn entry() -> Result<Entry, ErrorMessage> {
 }
 
 fn keychain_error(error: keyring::Error) -> ErrorMessage {
-    ErrorMessage::new(
-        "keychain",
-        format!("Couldn't use the macOS Keychain: {error}"),
-    )
+    ErrorMessage::new("keychain", format!("Couldn't use {STORE}: {error}"))
 }
 
 fn read() -> Result<Option<String>, ErrorMessage> {
@@ -78,10 +87,15 @@ fn stored() -> Result<Option<String>, ErrorMessage> {
     }
 }
 
+/// Nothing to move: no previous identifier ever shipped outside macOS.
+#[cfg(not(target_os = "macos"))]
+fn move_previous() {}
+
 /// Moves the token saved under the identifier Reviewer had until 0.1.6 to the current one. To
 /// macOS another app saved it, so it asks the user to allow reading it. When they don't, the token
 /// counts as not set, and Settings asks for a new one. Tried once per run; a second caller waits
 /// for the first one's answer.
+#[cfg(target_os = "macos")]
 fn move_previous() {
     static MOVE: Once = Once::new();
     if service() != IDENTIFIER {
@@ -101,8 +115,13 @@ fn move_previous() {
     });
 }
 
+/// Nothing to forget: no previous identifier ever shipped outside macOS.
+#[cfg(not(target_os = "macos"))]
+fn forget_previous() {}
+
 /// Deletes the previous identifier's token, if it's still there, so it can't come back after the
 /// user replaced or removed theirs. Only looks it up, without reading it, so macOS doesn't ask.
+#[cfg(target_os = "macos")]
 fn forget_previous() {
     if service() != IDENTIFIER {
         return;

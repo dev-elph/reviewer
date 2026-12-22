@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import type { PrStackNode } from "../../lib/core";
 import { focusRing } from "../ui";
+import { isMod, isModHeld } from "../../lib/keys";
 
 /** Follows several PRs one after another; reports progress as `(done, total)`. */
 export type FollowMany = (
@@ -27,7 +28,7 @@ export function stackOf<T extends { root: PrStackNode }>(
 export function useCommandHeld(): boolean {
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    const update = (event: KeyboardEvent) => setHeld(event.metaKey);
+    const update = (event: KeyboardEvent) => setHeld(isModHeld(event));
     const clear = () => setHeld(false);
     window.addEventListener("keydown", update);
     window.addEventListener("keyup", update);
@@ -125,7 +126,7 @@ export function FollowEye({
       disabled={disabled}
       onClick={(event) => {
         event.stopPropagation();
-        onFollow(event.metaKey && stackSize > 1);
+        onFollow(isMod(event) && stackSize > 1);
       }}
       className={clsx(
         "inline-flex shrink-0 items-center gap-1 rounded p-0.5 text-subtle transition-colors",

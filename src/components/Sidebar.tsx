@@ -20,6 +20,7 @@ import { GearIcon, HomeIcon, RepoIcon } from "@primer/octicons-react";
 import { usePreference } from "./diff/preferences";
 import { IconButton, Kbd, focusRing } from "./ui";
 import { useWindowWidth } from "./useWidth";
+import { isCommandShift } from "../lib/keys";
 
 /**
  * Whether the sidebar is folded to its rail, and how to change it. ⌘⇧S toggles it. In a narrow
@@ -43,13 +44,7 @@ export function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (
-        event.metaKey &&
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        event.key.toLowerCase() === "s"
-      ) {
+      if (isCommandShift(event) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         setCollapsed(!collapsed);
       }

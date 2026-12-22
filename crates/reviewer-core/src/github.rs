@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::Core;
 use crate::access::AccessMode;
 use crate::error::{CoreError, Result};
+use crate::install_hints::INSTALL_GH;
 use crate::registry::Repository;
 
 /// Whether the app can talk to GitHub, and as whom.
@@ -103,7 +104,10 @@ fn status_from_error(error: &GitHubError, mode: AccessMode) -> GitHubStatus {
             }
         }
         GitHubError::GhMissing => GitHubStatus::GhMissing {
-            message: "Reviewer talks to GitHub through the GitHub CLI. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer.".into(),
+            message: format!(
+                "Reviewer talks to GitHub through the GitHub CLI. Install it with {}, run `gh auth login`, then restart Reviewer.",
+                INSTALL_GH
+            ),
         },
         GitHubError::NotAuthenticated { .. } => GitHubStatus::NotAuthenticated {
             message: "The GitHub CLI isn't logged in. Run `gh auth login` in a terminal, then come back to Reviewer.".into(),
@@ -147,7 +151,7 @@ pub(crate) fn github_failure(action: &str, error: &GitHubError) -> CoreError {
             };
         }
         GitHubError::GhMissing => format!(
-            "Reviewer couldn't {action}: the GitHub CLI isn't installed. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer."
+            "Reviewer couldn't {action}: the GitHub CLI isn't installed. Install it with {INSTALL_GH}, run `gh auth login`, then restart Reviewer."
         ),
         GitHubError::NotAuthenticated { .. } => format!(
             "Reviewer couldn't {action}: GitHub rejected the login. With the GitHub CLI, run `gh auth login` in a terminal; with a token, paste a new one in Settings › GitHub access. Then try again."

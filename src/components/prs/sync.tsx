@@ -13,6 +13,7 @@ import { IconButton } from "../ui";
 import { absoluteTime, relativeTime, useNow } from "./format";
 import { CloudOfflineIcon } from "@primer/octicons-react";
 import { DotIcon, RefreshIcon } from "./icons";
+import { isCommandShift } from "../../lib/keys";
 
 /**
  * Every followed PR, for badges deep in the tree (the PR list) without threading props through
@@ -82,7 +83,7 @@ export function useSync(onSynced: (report: SyncReport | null) => void): {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const commandShift = event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey;
+      const commandShift = isCommandShift(event);
       if (commandShift && event.key.toLowerCase() === "r") {
         event.preventDefault();
         syncNow();

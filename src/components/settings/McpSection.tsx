@@ -11,6 +11,8 @@ import { copyText } from "../pr/CopyChip";
 import { RelativeTime } from "../RelativeTime";
 import { flashTooltip } from "../Tooltips";
 import { Badge, Button, RichText } from "../ui";
+import { CODEX_CONFIG, OS_USER } from "../../lib/platformCopy";
+import { shellQuote } from "./shellQuote";
 
 export function McpSection() {
   const [status, setStatus] = useState<McpStatus | null>(null);
@@ -67,7 +69,7 @@ export function McpSection() {
         <span>
           Let coding agents connect
           <span className="block text-muted">
-            Only while Reviewer is open, and only for your macOS user. Off, nothing listens.
+            Only while Reviewer is open, and only for {OS_USER}. Off, nothing listens.
           </span>
         </span>
       </label>
@@ -100,11 +102,6 @@ function StatusLine({ status }: { status: McpStatus }) {
   );
 }
 
-/** Quotes a path for a shell when it needs it. */
-function shellQuote(path: string): string {
-  return /^[\w/.@+-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
-}
-
 function Snippets({ executable }: { executable: string }) {
   const json = JSON.stringify(
     { mcpServers: { reviewer: { command: executable, args: ["--mcp"] } } },
@@ -121,7 +118,7 @@ function Snippets({ executable }: { executable: string }) {
       />
       <Snippet
         title="Codex"
-        hint="Add to ~/.codex/config.toml."
+        hint={`Add to ${CODEX_CONFIG}.`}
         code={`[mcp_servers.reviewer]\ncommand = ${JSON.stringify(executable)}\nargs = ["--mcp"]`}
       />
       <Snippet

@@ -9,6 +9,7 @@ import type { Draft, FollowedPr } from "../../lib/core";
 import { focusRing } from "../ui";
 import { plural } from "./format";
 import { openDraftTriage } from "./store";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 /** "Resume triage (N)": shown while drafts of the PR wait for triage. */
 export function ResumeTriageButton({
@@ -76,7 +77,7 @@ export function UnpublishedDraftsWarning({ pr }: { pr: FollowedPr }) {
   return (
     <span
       role="status"
-      title={`#${pr.number} was ${pr.state === "merged" ? "merged" : "closed"} and you still have ${plural(pr.drafts, "unpublished draft")} on it. Publish them, or they stay on this Mac only.`}
+      title={`#${pr.number} was ${pr.state === "merged" ? "merged" : "closed"} and you still have ${plural(pr.drafts, "unpublished draft")} on it. Publish them, or they stay on ${THIS_COMPUTER} only.`}
       className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-warning/15 px-2.5 text-sm font-medium text-warning"
     >
       <AlertIcon size={14} />

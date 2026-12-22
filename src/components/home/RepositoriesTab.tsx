@@ -11,6 +11,7 @@ import { showRepositoryMenu } from "../repositoryMenu";
 import { ChevronDownIcon, PlusIcon, RepoIcon } from "../icons";
 import { RepositoryNumber, repositoryNumber } from "../repositoryShortcuts";
 import { Button, Kbd, focusRing } from "../ui";
+import { FILE_MANAGER } from "../../lib/platformCopy";
 
 export function RepositoriesTab({
   repositories,
@@ -85,7 +86,7 @@ export function RepositoriesTab({
                 </button>
                 <Button
                   aria-haspopup="menu"
-                  title="Open in Finder, your terminal or your editor"
+                  title={`Open in ${FILE_MANAGER}, your terminal or your editor`}
                   onClick={(event) => {
                     const rect = event.currentTarget.getBoundingClientRect();
                     menu(repository, { x: rect.left, y: rect.bottom + 4 }, false);

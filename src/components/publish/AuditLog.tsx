@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { core, errorMessage, type AuditEntry } from "../../lib/core";
 import { absoluteTime, relativeTime, useNow } from "../prs/format";
 import { Badge, Button } from "../ui";
+import { THIS_COMPUTER } from "../../lib/platformCopy";
 
 const SHOWN = 100;
 
@@ -42,7 +43,7 @@ export function AuditLogSection() {
         </Button>
       </div>
       <p className="mt-1 max-w-3xl text-muted">
-        Every write Reviewer made on GitHub, newest first (the last {SHOWN}), recorded on this Mac
+        Every write Reviewer made on GitHub, newest first (the last {SHOWN}), recorded on {THIS_COMPUTER}{" "}
         as it happened. Texts are cut to their first 80 characters.
       </p>
       {error && <p className="selectable mt-2 text-danger">{error}</p>}

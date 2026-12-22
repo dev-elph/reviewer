@@ -3,6 +3,9 @@
 //! `Client`. They cover parsing, pagination, the aliased reads, error mapping and the request
 //! shapes the client sends. No network.
 
+#![cfg(unix)]
+// Windows: the stand-in gh is a shell script; phase 2 replaces it with a Rust test binary.
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

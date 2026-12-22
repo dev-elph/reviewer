@@ -29,6 +29,11 @@ fn github_status_reports_the_gh_login() {
     );
 }
 
+#[cfg(windows)]
+const INSTALL_GH: &str = "winget install --id GitHub.cli";
+#[cfg(not(windows))]
+const INSTALL_GH: &str = "brew install gh";
+
 #[test]
 fn github_status_explains_what_is_wrong() {
     let sandbox = Sandbox::new();
@@ -48,7 +53,7 @@ fn github_status_explains_what_is_wrong() {
     sandbox.github.fail_next(OperationId::R1, Error::GhMissing);
     assert!(matches!(
         core.github_status(),
-        GitHubStatus::GhMissing { message } if message.contains("brew install gh")
+        GitHubStatus::GhMissing { message } if message.contains(INSTALL_GH)
     ));
 
     sandbox.github.set_offline(true);

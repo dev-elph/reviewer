@@ -21,12 +21,18 @@
 # download link is .../releases/latest/download/Reviewer.dmg, and the updater reads
 # .../releases/latest/download/latest.json. The page's download buttons get the version.
 #
+# Optional, for the Windows update: WINDOWS_SETUP=<path to the CI-built *-setup.exe>. It's copied
+# as Reviewer-setup.exe, signed with the same update key (for this version) and listed in
+# latest.json as windows-x86_64. An installer built for another version is refused; that it was
+# built from this commit is yours to check. Without it, nothing about the release changes.
+#
 # Usage: scripts/release.sh   (NOTARY_PROFILE=<name>, UPDATER_KEY=<service> to use others)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROFILE="${NOTARY_PROFILE:-reviewer-notary}"
 UPDATER_KEY="${UPDATER_KEY:-reviewer-updater}"
+WINDOWS_SETUP="${WINDOWS_SETUP:-}"
 VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
 OUT="target/release-dmg/$VERSION"
 APP="target/release/bundle/macos/Reviewer.app"
@@ -60,8 +66,10 @@ IDENTITY=$(security find-identity -v -p codesigning |
 [ -n "$IDENTITY" ] || die "no \"Developer ID Application\" certificate in the keychain"
 xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null ||
   die "the notarytool profile \"$PROFILE\" doesn't work (xcrun notarytool store-credentials …)"
-# The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain.
-node scripts/updater-manifest.mjs --check || die "the update can't be made (see above)"
+# The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain,
+# and a Windows installer, if any, of this version.
+[ -z "$WINDOWS_SETUP" ] || [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file"
+node scripts/updater-manifest.mjs --check "$WINDOWS_SETUP" || die "the update can't be made (see above)"
 for account in private-key password; do
   security find-generic-password -s "$UPDATER_KEY" -a "$account" >/dev/null 2>&1 ||
     die "no update key ($UPDATER_KEY, $account) in the Keychain: scripts/updater-key.sh makes it, once ever; on another Mac, put your copy back"
@@ -92,7 +100,14 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$OUT/Reviewer.app.tar
 TAURI_SIGNING_PRIVATE_KEY="$(security find-generic-password -s "$UPDATER_KEY" -a private-key -w)" \
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(security find-generic-password -s "$UPDATER_KEY" -a password -w)" \
   npx --no-install tauri signer sign --app-version "$VERSION" "$OUT/Reviewer.app.tar.gz" >/dev/null
-# Checks the signature as the app's updater will, then writes latest.json and notes.md.
+if [ -n "$WINDOWS_SETUP" ]; then
+  # The Windows installer the updater runs, signed with the same key, for this version.
+  cp "$WINDOWS_SETUP" "$OUT/Reviewer-setup.exe"
+  TAURI_SIGNING_PRIVATE_KEY="$(security find-generic-password -s "$UPDATER_KEY" -a private-key -w)" \
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(security find-generic-password -s "$UPDATER_KEY" -a password -w)" \
+    npx --no-install tauri signer sign --app-version "$VERSION" "$OUT/Reviewer-setup.exe" >/dev/null
+fi
+# Checks the signature(s) as the app's updater will, then writes latest.json and notes.md.
 node scripts/updater-manifest.mjs "$OUT"
 
 step "Making Reviewer.dmg"
@@ -128,8 +143,10 @@ node scripts/changelog-html.mjs CHANGELOG.md docs/index.html
 git diff --quiet docs/index.html || echo "docs/index.html changed: commit it with the release."
 
 step "Done"
-ls -lh "$OUT/Reviewer.dmg" "$OUT/Reviewer.app.tar.gz" "$OUT/latest.json"
+ASSETS=("$OUT/Reviewer.dmg" "$OUT/Reviewer.app.tar.gz")
+[ -z "$WINDOWS_SETUP" ] || ASSETS+=("$OUT/Reviewer-setup.exe")
+ls -lh "${ASSETS[@]}" "$OUT/latest.json"
 echo "Publish it (needs your go-ahead). Once it's published, installed copies offer the update"
 echo "within hours; with --draft, it waits until you publish the draft on GitHub:"
-echo "  gh release create v$VERSION $OUT/Reviewer.dmg $OUT/Reviewer.app.tar.gz $OUT/latest.json \\"
+echo "  gh release create v$VERSION ${ASSETS[*]} $OUT/latest.json \\"
 echo "    --title \"Reviewer $VERSION\" --notes-file $OUT/notes.md"

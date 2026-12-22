@@ -1,6 +1,6 @@
 # Reviewer
 
-Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Tauri 2 + Rust core + React 18 / TypeScript / Vite / Tailwind. Bundle id `dev.elph.reviewer` (`io.fraszczakszymon.reviewer` until 0.1.6; `src-tauri/src/identity.rs` moves what was kept under it).
+Personal, offline-first macOS and Windows desktop app for reviewing GitHub pull requests. Tauri 2 + Rust core + React 18 / TypeScript / Vite / Tailwind. Bundle id `dev.elph.reviewer` (`io.fraszczakszymon.reviewer` until 0.1.6; `src-tauri/src/identity.rs` moves what was kept under it).
 
 ## Source of truth
 
@@ -18,7 +18,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 | `crates/reviewer-core` | The **core service API**: everything the UI can do, as plain Rust. Storage (SQLite), repository registry, follow/unfollow, review state, drafts, sync, publisher… It composes the other crates. Tests drive this API in-process. |
 | `crates/reviewer-structure` | M3: tree-sitter parsing (Python, TS/TSX/JS, Go, Java, Kotlin, C#, PHP) on both sides of a change, symbol nodes, edges (references, containment, inheritance, old-side references), and the generic Guided flow (concepts, threads, adoption groups, removals, compositions, test placement). No layer rules or naming conventions. |
 | `crates/reviewer-mcp` | MCP for coding agents: the tool catalog (names, descriptions, schemas), the JSON-RPC subset (`initialize`, `ping`, `tools/list`, `tools/call`), the stdio bridge that `reviewer --mcp` runs, and the app's Unix-socket server. Knows nothing of the core; `reviewer-core`'s `mcp` module implements the tools. |
-| `src-tauri` | Thin Tauri shell: PATH enrichment, Tauri commands that call `reviewer-core`, Keychain access, window setup, updates (`updates.rs`: the updater plugin against GitHub releases). No business logic. |
+| `src-tauri` | Thin Tauri shell: PATH enrichment, Tauri commands that call `reviewer-core`, Keychain access (Credential Manager on Windows), window setup, updates (`updates.rs`: the updater plugin against GitHub releases). The macOS-only modules (`apps`, `editors`, `terminals`, `shell_path`) have Windows siblings in `src-tauri/src/windows/`, chosen with `#[cfg_attr(windows, path = …)]`. No business logic. |
 | `src/`, `index.html`, `package.json`, Vite/Tailwind config | React UI. A thin client over the Tauri commands. |
 
 ## Conventions
@@ -29,7 +29,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - **Shared dependency versions** live in the root `[workspace.dependencies]`; crate-specific dependencies go in the crate's own `Cargo.toml`.
 - **Hashing:** SHA-256, hex-encoded.
 - **Never touch the user's working copy.** No checkout, no changes to HEAD, index or branches of any worktree. App refs live only under `refs/reviewer/`.
-- **Secrets** (the PAT) only in the macOS Keychain, never in SQLite or logs.
+- **Secrets** (the PAT) only in the macOS Keychain or Windows Credential Manager, never in SQLite or logs.
 - **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub, with one exception: the update check (`src-tauri/src/updates.rs`) downloads `latest.json` and the update from Reviewer's own public releases, and `CHANGELOG.md` at the new version's tag from Reviewer's own public repository (what's new in every version skipped), anonymously (no token, no `gh`). Nothing else goes outside the catalog.
 
 ## Core wiring (how the crates come together)
@@ -49,6 +49,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - Tests make no network calls. Live checks, if any, are `#[ignore]` and opt-in.
 - **Privacy:** fixtures and recorded responses must never contain data from the user's private or work repositories (logins, emails, org names, code). Synthesize them, or record from a public repository and sanitize.
 - `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` must pass before you finish.
+- `npm test` runs the UI unit tests (Vitest). CI runs the checks on macOS and Windows.
 
 ## Commits
 

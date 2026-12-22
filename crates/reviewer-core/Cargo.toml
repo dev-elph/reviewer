@@ -19,8 +19,10 @@ reqwest.workspace = true
 sha2.workspace = true
 hex.workspace = true
 base64 = "0.22"
+dunce.workspace = true
 
 [dev-dependencies]
+dunce.workspace = true
 reviewer-mcp.workspace = true
 reviewer-testkit.workspace = true
 serde_json.workspace = true

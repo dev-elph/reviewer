@@ -44,7 +44,7 @@ impl Sandbox {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().expect("create temp dir");
         // Canonical, because the core reports canonical paths (`/var` → `/private/var` on macOS).
-        let root = dir.path().canonicalize().expect("canonicalize temp dir");
+        let root = dunce::canonicalize(dir.path()).expect("canonicalize temp dir");
         Self {
             _dir: dir,
             root,

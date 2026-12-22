@@ -139,9 +139,9 @@ fn an_agent_finds_the_followed_pr_its_folder_and_the_pinned_revision() {
     assert_eq!(pr["state"], "open");
     assert_eq!(pr["pinned_head"], a.s.fx.pr_head(a.pr));
     assert_eq!(pr["new_revision_available"], false);
-    let clone = std::fs::canonicalize(a.s.fx.clone_dir()).unwrap();
+    let clone = dunce::canonicalize(a.s.fx.clone_dir()).unwrap();
     let folder = pr["local_folders"][0]["path"].as_str().unwrap();
-    assert_eq!(std::fs::canonicalize(folder).unwrap(), clone);
+    assert_eq!(dunce::canonicalize(folder).unwrap(), clone);
 
     let details = a.ok("get_pull_request", a.pr_args(json!({})));
     let pinned = a.core.pinned_revision(a.id, a.pr).unwrap();

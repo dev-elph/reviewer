@@ -49,6 +49,7 @@ import {
   type RepositoryId,
   type SyncReport,
 } from "./lib/core";
+import { isCommand, isCommandShift } from "./lib/keys";
 
 /** `repositories`: a repository or a PR; `repositoryList`: the registered repositories. */
 type View = "home" | "repositories" | "repositoryList" | "settings";
@@ -430,8 +431,8 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-      const commandShift = event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey;
+      const command = isCommand(event);
+      const commandShift = isCommandShift(event);
       if (command && event.key.toLowerCase() === "o") {
         event.preventDefault();
         void addRepository();
@@ -590,7 +591,9 @@ export default function App() {
   return (
     <PrLinks.Provider value={prLinks}>
     <TitleBarSlot value={titleSlot}>
-    <div className="relative flex h-full">
+    {/* `app-frame`: the title bar, then the panels beside it (`[data-side-panel]`); on Windows the
+        rightmost header leaves room for the window controls (`index.css`). */}
+    <div className="app-frame relative flex h-full">
       <ShortcutsOverlay />
       <Tooltips />
       <MenuHost />

@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useElementWidth } from "../useWidth";
+import { isWindowControl } from "../windowControls";
 import { VIEWER_PANEL_OPEN, usePreference } from "./preferences";
 
 /** The panel's width (Tailwind `w-72`). */
@@ -55,12 +56,14 @@ export function useViewerPanel(active: boolean): ViewerPanel {
   }, [active]);
 
   const overlay = narrow && peek;
-  // Over the code, a press outside the panel (other than on its toolbar button) closes it.
+  // Over the code, a press outside the panel (other than on its toolbar button, or on Windows'
+  // window controls) closes it.
   useEffect(() => {
     if (!overlay) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
       if (target?.closest?.("[data-viewer-panel], [data-viewer-panel-toggle]")) return;
+      if (isWindowControl(target)) return;
       setPeek(false);
     };
     window.addEventListener("pointerdown", onPointerDown, true);

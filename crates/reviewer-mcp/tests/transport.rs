@@ -7,6 +7,10 @@ use std::sync::{Arc, Mutex};
 use reviewer_mcp::server::{Handler, Server};
 use reviewer_mcp::{ToolCall, ToolResult, bridge, socket_path};
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::os::unix::net::UnixListener as Listener;
+#[cfg(windows)]
+use uds_windows::UnixListener as Listener;
 
 /// Runs the bridge over `messages` (one per line) and returns its answers, parsed.
 fn talk(socket: &std::path::Path, messages: &[Value]) -> Vec<Value> {
@@ -28,7 +32,9 @@ fn call(id: u64, name: &str, arguments: Value) -> Value {
 #[test]
 fn an_agent_initializes_lists_the_tools_and_its_calls_reach_the_app() {
     let dir = tempfile::tempdir().unwrap();
-    let socket = socket_path(dir.path());
+    // A space and a non-ASCII letter in the folder name: the path must reach the socket intact.
+    let folder = dir.path().join("agents ł b");
+    let socket = socket_path(&folder);
     let seen: Arc<Mutex<Vec<ToolCall>>> = Arc::default();
     let handler: Handler = {
         let seen = Arc::clone(&seen);
@@ -38,12 +44,15 @@ fn an_agent_initializes_lists_the_tools_and_its_calls_reach_the_app() {
         })
     };
     let server = Server::start(&socket, handler).unwrap();
-    let mode = std::fs::metadata(&socket).unwrap();
-    assert_eq!(
-        std::os::unix::fs::PermissionsExt::mode(&mode.permissions()) & 0o777,
-        0o600,
-        "only the user can open the socket"
-    );
+    #[cfg(unix)]
+    {
+        let mode = std::fs::metadata(&socket).unwrap();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&mode.permissions()) & 0o777,
+            0o600,
+            "only the user can open the socket"
+        );
+    }
 
     let answers = talk(
         &socket,
@@ -107,6 +116,54 @@ fn without_the_app_the_tools_are_listed_and_calls_say_to_open_reviewer() {
     assert_eq!(result["content"][0]["text"], bridge::NOT_RUNNING);
 }
 
+/// Something at the socket's path that isn't a socket stays, and the server says why it can't
+/// start.
+fn assert_left_alone(socket: &std::path::Path) {
+    let error = Server::start(socket, Arc::new(|_| ToolResult::error("unused")))
+        .err()
+        .expect("refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+    assert!(socket.symlink_metadata().is_ok(), "still there");
+}
+
+#[test]
+fn a_symlink_at_the_socket_path_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("theirs.txt");
+    std::fs::write(&target, "theirs").unwrap();
+    let socket = socket_path(dir.path());
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &socket).unwrap();
+    // Windows lets only administrators (CI's user is one) and Developer Mode make symlinks.
+    #[cfg(windows)]
+    if let Err(error) = std::os::windows::fs::symlink_file(&target, &socket) {
+        const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+        assert_eq!(error.raw_os_error(), Some(ERROR_PRIVILEGE_NOT_HELD));
+        eprintln!("skipped: this user can't make symlinks");
+        return;
+    }
+    assert_left_alone(&socket);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "theirs");
+}
+
+/// A junction is a reparse point too, like an AF_UNIX socket, and needs no privilege to make.
+#[cfg(windows)]
+#[test]
+fn a_junction_at_the_socket_path_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("theirs");
+    std::fs::create_dir(&target).unwrap();
+    let socket = socket_path(dir.path());
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(&socket)
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    assert_left_alone(&socket);
+}
+
 #[test]
 fn a_second_server_is_refused_and_a_left_over_socket_is_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -118,7 +175,7 @@ fn a_second_server_is_refused_and_a_left_over_socket_is_replaced() {
     drop(first);
 
     // A socket file left behind by an app that didn't stop cleanly.
-    let stale = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let stale = Listener::bind(&socket).unwrap();
     drop(stale);
     assert!(socket.exists());
     let second = Server::start(&socket, Arc::new(|_| ToolResult::error("second"))).unwrap();

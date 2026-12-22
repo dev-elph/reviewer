@@ -11,3 +11,9 @@ serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1"
+
+[target.'cfg(windows)'.dev-dependencies]
+uds_windows = "1"

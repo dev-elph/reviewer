@@ -1,28 +1,29 @@
 #!/usr/bin/env node
 // The update's manifest, for scripts/release.sh (README: "Releasing").
 //
-//   node scripts/updater-manifest.mjs --check   before building: the release can be made
+//   node scripts/updater-manifest.mjs --check [<setup.exe>]
+//                                               before building: the release can be made
 //   node scripts/updater-manifest.mjs <dir>     after signing <dir>/Reviewer.app.tar.gz
+//                                               (and <dir>/Reviewer-setup.exe, if there is one)
 //
 // --check stops the release early when the update couldn't be published: tauri.conf.json has no
-// real public key or no GitHub endpoint, or CHANGELOG.md has no section for this version.
+// real public key or no GitHub endpoint, CHANGELOG.md has no section for this version, or the
+// Windows installer given was built for another version.
 //
-// <dir> checks the signature in Reviewer.app.tar.gz.sig as the app's updater will: a minisign
-// signature by the key whose public half is in tauri.conf.json, made for this version. Then it
+// <dir> checks the signature in <asset>.sig of every update asset present (see manifest.mjs) as
+// the app's updater will: a minisign signature by the key whose public half is in tauri.conf.json, made for this version. Then it
 // writes, next to it:
 //   - latest.json: what the updater reads from .../releases/latest/download/latest.json (the
-//     version, its notes from CHANGELOG.md, the archive's URL in this version's release, and
+//     version, its notes from CHANGELOG.md, each asset's URL in this version's release, and
 //     its signature);
 //   - notes.md: the release's notes on GitHub (the same section, and a link to the changelog).
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PLATFORM_ASSETS, buildManifest, setupVersion } from "./manifest.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ARCHIVE = "Reviewer.app.tar.gz";
-/** The only platform Reviewer is built for (Apple silicon). */
-const PLATFORM = "darwin-aarch64";
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -112,33 +113,50 @@ function checkSignature(data, signature, { id, key }) {
   }
 }
 
+/**
+ * Stops unless the Windows installer was built for this version. Signed as another one, it would
+ * install what it holds and be offered again as the update, forever.
+ */
+function checkSetup(path) {
+  const built = setupVersion(readFileSync(path));
+  if (built !== version) {
+    fail(`${path} is an installer of ${built ? `Reviewer ${built}` : "an unknown version"}, not ${version}`);
+  }
+}
+
 const argument = process.argv[2];
-if (!argument) fail("usage: updater-manifest.mjs --check | <directory with Reviewer.app.tar.gz>");
+if (!argument) fail("usage: updater-manifest.mjs --check [<setup.exe>] | <directory with Reviewer.app.tar.gz and/or Reviewer-setup.exe>");
 
 const repo = repository();
 const pubkey = publicKey();
 const notes = changelogSection();
-if (argument === "--check") process.exit(0);
+if (argument === "--check") {
+  if (process.argv[3]) checkSetup(process.argv[3]);
+  process.exit(0);
+}
 
 const dir = argument;
-const archive = readFileSync(join(dir, ARCHIVE));
-const signature = readFileSync(join(dir, `${ARCHIVE}.sig`), "utf8").trim();
-checkSignature(archive, signature, pubkey);
+const signatures = {};
+for (const [platform, asset] of Object.entries(PLATFORM_ASSETS)) {
+  if (!existsSync(join(dir, asset))) continue;
+  if (platform === "windows-x86_64") checkSetup(join(dir, asset));
+  const signature = readFileSync(join(dir, `${asset}.sig`), "utf8").trim();
+  checkSignature(readFileSync(join(dir, asset)), signature, pubkey);
+  signatures[platform] = signature;
+}
+const platforms = Object.keys(signatures);
+if (platforms.length === 0) fail(`${dir} has no update asset (${Object.values(PLATFORM_ASSETS).join(", ")})`);
 
-const manifest = {
+const manifest = buildManifest({
   version,
   notes,
-  pub_date: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-  platforms: {
-    [PLATFORM]: {
-      signature,
-      url: `https://github.com/${repo}/releases/download/v${version}/${ARCHIVE}`,
-    },
-  },
-};
+  pubDate: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+  repo,
+  signatures,
+});
 writeFileSync(join(dir, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 writeFileSync(
   join(dir, "notes.md"),
   `${notes}\n\n\nFull changelog: [CHANGELOG.md](https://github.com/${repo}/blob/main/CHANGELOG.md)\n`,
 );
-console.log(`The update's signature verifies; wrote latest.json and notes.md for ${version}.`);
+console.log(`The update's signature verifies; wrote latest.json (${platforms.join(", ")}) and notes.md for ${version}.`);

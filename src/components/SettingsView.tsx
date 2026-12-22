@@ -15,6 +15,7 @@ import {
   type ToolStatus,
 } from "../lib/core";
 import { displayPath } from "../lib/format";
+import { IS_MAC } from "../lib/platform";
 import { GitHubAccessControls } from "./github/GitHubAccessSettings";
 import { ViewerSettings } from "./diff/ViewerSettings";
 import { AuditLogSection } from "./publish/AuditLog";
@@ -22,6 +23,7 @@ import { McpSection } from "./settings/McpSection";
 import { StorageSection } from "./settings/StorageSection";
 import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
 import { usePreference } from "./diff/preferences";
+import { useThemeChoice, type ThemeChoice } from "../lib/theme";
 import { TitleBarContent } from "./titleBar";
 
 const SETTINGS_TAB = "settings.tab";
@@ -127,6 +129,7 @@ export function SettingsView({
 
           {tab === "general" && (
           <>
+          <AppearanceSection />
           <section aria-labelledby="open-in">
             <h2 id="open-in" className="text-lg font-semibold">
               Open in
@@ -185,6 +188,35 @@ export function SettingsView({
   );
 }
 
+const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+function AppearanceSection() {
+  const [theme, setTheme] = useThemeChoice();
+  return (
+    <section aria-labelledby="appearance">
+      <h2 id="appearance" className="text-lg font-semibold">
+        Appearance
+      </h2>
+      <div className="mt-2 flex items-center gap-3">
+        <label htmlFor="theme-choice" className="w-24 text-sm text-muted">
+          Theme
+        </label>
+        <Select
+          id="theme-choice"
+          value={theme}
+          options={THEME_OPTIONS}
+          onChange={setTheme}
+        />
+        <p className="text-sm text-subtle">System follows your operating system's setting.</p>
+      </div>
+    </section>
+  );
+}
+
 const COLUMNS = ["Id", "Operation", "When", "API", "Access", "PAT permission"];
 
 function CatalogTable({ catalog }: { catalog: Loadable<CatalogOperation[]> }) {
@@ -224,6 +256,8 @@ function CatalogTable({ catalog }: { catalog: Loadable<CatalogOperation[]> }) {
 }
 
 function EnvironmentList({ environment }: { environment: Environment }) {
+  // PATH's separator: `;` on Windows, where `:` follows every drive letter.
+  const folders = environment.searchPath.split(IS_MAC ? ":" : ";").filter(Boolean);
   return (
     <dl className="mt-3 divide-y divide-separator rounded-lg border border-separator">
       <ToolRow label="git" tool={environment.git} />
@@ -236,15 +270,12 @@ function EnvironmentList({ environment }: { environment: Environment }) {
       <Row label="Search PATH">
         <details>
           <summary className="text-muted">
-            {environment.searchPath.split(":").filter(Boolean).length} folders, from your shell
+            {folders.length} folders, {IS_MAC ? "from your shell" : "from Windows"}
           </summary>
           <ul className="selectable mt-1 font-mono text-xs text-muted">
-            {environment.searchPath
-              .split(":")
-              .filter(Boolean)
-              .map((dir, index) => (
-                <li key={`${index}-${dir}`}>{displayPath(dir)}</li>
-              ))}
+            {folders.map((dir, index) => (
+              <li key={`${index}-${dir}`}>{displayPath(dir)}</li>
+            ))}
           </ul>
         </details>
       </Row>

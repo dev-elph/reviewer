@@ -1,15 +1,21 @@
 #!/usr/bin/env node
 /**
  * Writes `src/generated/third-party-licenses.json`: the licenses of the third-party code that ships
- * in Reviewer.app, which Settings › About lists (story 230). Run it after changing dependencies
+ * in Reviewer (the macOS app and the Windows app), which Settings › About lists (story 230). Run it after changing dependencies
  * (`npm run licenses`) and commit the file; `scripts/release.sh` runs it too and stops when the
  * file comes out different.
  *
  * What ships, and so what's listed:
  *   - Rust: the crates linked into the app: the normal-dependency closure of the `reviewer` package
- *     (src-tauri) for aarch64-apple-darwin, from `cargo metadata`. Dev and build dependencies are
- *     left out (the test crates, build scripts' helpers); proc macros stay, as the code they write
- *     is compiled in.
+ *     (src-tauri) for each shipped target (TARGETS: aarch64-apple-darwin for macOS,
+ *     x86_64-pc-windows-msvc for Windows), from `cargo metadata --filter-platform`, which works for
+ *     any target on any host. Dev and build dependencies are left out (the test crates, build
+ *     scripts' helpers); proc macros stay, as the code they write is compiled in.
+ *   - Platforms: every package carries `platforms`, the sorted list of the apps it ships in
+ *     ("macos", "windows"): a crate in only one target's closure (security-framework, uds_windows…)
+ *     is tagged with that one; npm packages, Tailwind, SQLite and the Rust standard library ship in
+ *     both. Settings › About shows each platform only what ships there. Nothing here depends on
+ *     the host running the script.
  *   - npm: the production dependency closure from package-lock.json (what `npm ls --omit=dev
  *     --all` lists), less packages with no JavaScript or CSS at all (type declarations only).
  *   - What ships without being a package of its own: Tailwind (a dev dependency, but the CSS it
@@ -37,8 +43,12 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = "src/generated/third-party-licenses.json";
 const TEMPLATES = "scripts/license-texts";
-/** The app is built for Apple Silicon (README: Requirements). */
-const TARGET = "aarch64-apple-darwin";
+/** What ships: the app is built for Apple Silicon (README: Requirements) and for 64-bit Windows. */
+const TARGETS = [
+  { platform: "macos", triple: "aarch64-apple-darwin" },
+  { platform: "windows", triple: "x86_64-pc-windows-msvc" },
+];
+const ALL_PLATFORMS = TARGETS.map((target) => target.platform).sort(compareText);
 const APP_CRATE = "reviewer";
 
 /** Licenses that only ask for their notice and text to come with the app. */
@@ -141,10 +151,57 @@ function reviewerLicense() {
 // ── Rust ───────────────────────────────────────────────────────────────────────────────────────
 
 function rustCrates() {
-  const metadata = JSON.parse(
-    run("cargo", ["metadata", "--format-version", "1", "--filter-platform", TARGET, "--locked"]),
-  );
-  const packages = new Map(metadata.packages.map((pkg) => [pkg.id, pkg]));
+  // One closure per shipped target; a crate is listed once, tagged with the platforms it is in.
+  const platformsOf = new Map(); // package id -> platforms
+  const packages = new Map();
+  let first = null;
+  for (const { platform, triple } of TARGETS) {
+    const metadata = JSON.parse(
+      run("cargo", ["metadata", "--format-version", "1", "--filter-platform", triple, "--locked"]),
+    );
+    const closure = dependencyClosure(metadata);
+    first ??= { metadata, closure };
+    const byId = new Map(metadata.packages.map((pkg) => [pkg.id, pkg]));
+    const workspace = new Set(metadata.workspace_members);
+    for (const id of closure) {
+      if (workspace.has(id)) continue; // Reviewer's own crates
+      packages.set(id, byId.get(id));
+      platformsOf.set(id, [...(platformsOf.get(id) ?? []), platform]);
+    }
+  }
+
+  const crates = [];
+  for (const [id, pkg] of packages) {
+    const where = `crate ${pkg.name} ${pkg.version}`;
+    if (!pkg.license) {
+      problems.push(
+        `${where}: no SPDX license in its Cargo.toml (license-file = ${pkg.license_file ?? "none"})`,
+      );
+      continue;
+    }
+    const cratesIo = pkg.source?.startsWith("registry+https://github.com/rust-lang/crates.io-index")
+      ? `https://crates.io/crates/${pkg.name}/${pkg.version}`
+      : null;
+    crates.push(
+      entry({
+        where,
+        name: pkg.name,
+        version: pkg.version,
+        ecosystem: "crate",
+        platforms: platformsOf.get(id).sort(compareText),
+        expression: pkg.license,
+        url: webUrl(pkg.repository) ?? webUrl(pkg.homepage) ?? cratesIo,
+        source: cratesIo ?? webUrl(pkg.repository),
+        dir: path.dirname(pkg.manifest_path),
+        authors: pkg.authors,
+      }),
+    );
+  }
+  return { crates, metadata: first.metadata, closure: first.closure };
+}
+
+/** The ids of the crates linked into the `reviewer` package, from one target's `cargo metadata`. */
+function dependencyClosure(metadata) {
   const nodes = new Map(metadata.resolve.nodes.map((node) => [node.id, node]));
   const workspace = new Set(metadata.workspace_members);
   const app = metadata.packages.find((pkg) => pkg.name === APP_CRATE && workspace.has(pkg.id));
@@ -162,36 +219,7 @@ function rustCrates() {
       if (dep.dep_kinds.some((kind) => kind.kind === null)) pending.push(dep.pkg);
     }
   }
-
-  const crates = [];
-  for (const id of closure) {
-    if (workspace.has(id)) continue; // Reviewer's own crates
-    const pkg = packages.get(id);
-    const where = `crate ${pkg.name} ${pkg.version}`;
-    if (!pkg.license) {
-      problems.push(
-        `${where}: no SPDX license in its Cargo.toml (license-file = ${pkg.license_file ?? "none"})`,
-      );
-      continue;
-    }
-    const cratesIo = pkg.source?.startsWith("registry+https://github.com/rust-lang/crates.io-index")
-      ? `https://crates.io/crates/${pkg.name}/${pkg.version}`
-      : null;
-    crates.push(
-      entry({
-        where,
-        name: pkg.name,
-        version: pkg.version,
-        ecosystem: "crate",
-        expression: pkg.license,
-        url: webUrl(pkg.repository) ?? webUrl(pkg.homepage) ?? cratesIo,
-        source: cratesIo ?? webUrl(pkg.repository),
-        dir: path.dirname(pkg.manifest_path),
-        authors: pkg.authors,
-      }),
-    );
-  }
-  return { crates, metadata, closure };
+  return closure;
 }
 
 /** Compiled into every Rust program: Reviewer's binary carries its code too. */
@@ -203,6 +231,7 @@ function rustStandardLibrary() {
     name: "Rust standard library",
     version,
     ecosystem: "other",
+    platforms: ALL_PLATFORMS,
     expression: "MIT OR Apache-2.0",
     url: "https://github.com/rust-lang/rust",
     source: "https://github.com/rust-lang/rust",
@@ -245,6 +274,7 @@ function sqlite(metadata, closure) {
       name: "SQLite",
       version,
       ecosystem: "other",
+      platforms: ALL_PLATFORMS,
       license: "Public domain",
       url: "https://www.sqlite.org",
       files: [{ name: "Public-domain notice (sqlite3.h)", text: store(text) }],
@@ -309,6 +339,7 @@ function npmPackages() {
         name,
         version: manifest.version,
         ecosystem: "npm",
+        platforms: ALL_PLATFORMS,
         expression,
         url: repositoryUrl(manifest.repository) ?? webUrl(manifest.homepage) ?? npmPage,
         source: npmPage,
@@ -383,7 +414,7 @@ function webUrl(url) {
  * One package: its license checked against the lists, its license files read (or, without any,
  * the standard text of its license), and where its source is when its license asks for that.
  */
-function entry({ where, name, version, ecosystem, expression, url, source, dir, authors, note, trim }) {
+function entry({ where, name, version, ecosystem, platforms, expression, url, source, dir, authors, note, trim }) {
   let tree;
   try {
     tree = parseLicense(expression);
@@ -437,6 +468,7 @@ function entry({ where, name, version, ecosystem, expression, url, source, dir, 
     name,
     version,
     ecosystem,
+    platforms,
     license: render(tree),
     url,
     files,

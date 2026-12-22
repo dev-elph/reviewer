@@ -8,6 +8,7 @@ import clsx from "clsx";
 import { CommentIcon, LockIcon, PlusIcon } from "@primer/octicons-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorMessage, type Draft, type Note } from "../../lib/core";
+import { displayShortcut } from "../../lib/keys";
 import { Markdown } from "../conversation/Markdown";
 import { NoteCard } from "../notes/NoteCard";
 import { noteActions } from "../notes/store";
@@ -220,7 +221,7 @@ function HiddenDrafts({ drafts, notes }: { drafts: Draft[]; notes: Note[] }) {
     >
       <Icon size={12} className={drafts.length > 0 ? "text-accent" : undefined} />
       <span>{what} on removed lines hidden here</span>
-      <span className="ml-auto text-subtle">hold ⌥ to show</span>
+      <span className="ml-auto text-subtle">hold {displayShortcut("⌥")} to show</span>
     </div>
   );
 }

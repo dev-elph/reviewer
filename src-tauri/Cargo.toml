@@ -21,14 +21,31 @@ serde_json.workspace = true
 # `protocol-asset`: attachment files reach the webview as `asset:` URLs (scoped in tauri.conf.json).
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
+# Links in the default browser and folders in Finder / File Explorer (`src/commands.rs`).
+tauri-plugin-opener = "2"
 reviewer-github.workspace = true
+# Updates from GitHub releases (`src/updates.rs`), and what's new in each version skipped.
+tauri-plugin-updater = "2"
+reqwest.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # What keyring can't do: find a Keychain item without reading it, and delete one it has read
 # without asking again (`src/github_token.rs`, moving the token from the previous identifier).
 security-framework = "3"
-# Updates from GitHub releases (`src/updates.rs`), and what's new in each version skipped.
-tauri-plugin-updater = "2"
-reqwest.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
+# A second launch brings the first window to the front instead of opening a second core (macOS
+# does this itself: LaunchServices runs one copy of an app).
+tauri-plugin-single-instance = "2"
+# Switches WebView2's browser accelerator keys off (see `lib.rs`); the versions Tauri/wry use.
+webview2-com = "0.39"
+windows-core = "0.62"
+# Snap Layouts on our own maximize button: the window has no native title bar on Windows, so a
+# transparent native window over the button answers Windows 11's hit test (`lib.rs`). A no-op on
+# Windows 10.
+tauri-plugin-snap-layout = "1.0.9"
 
 [dev-dependencies]
 tempfile.workspace = true

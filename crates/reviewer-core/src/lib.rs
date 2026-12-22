@@ -53,6 +53,7 @@ pub mod error;
 pub mod find;
 pub mod follow;
 pub mod github;
+mod install_hints;
 pub mod mcp;
 pub mod mentions;
 pub mod notes;

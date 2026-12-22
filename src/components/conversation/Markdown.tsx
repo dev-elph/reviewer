@@ -8,6 +8,7 @@ import { Attachment, attachmentKey, attachmentKeys, usePrefetchAttachments } fro
 import { CodeRabbitAsset, codeRabbitAsset } from "./CodeRabbitAsset";
 import { CurrentPr } from "../pr/currentPr";
 import { PrLinks, openPrLink, prTarget, remarkGitHubReferences } from "./links";
+import { isMod } from "../../lib/keys";
 
 /**
  * GitHub's own allowlist (`defaultSchema`) already admits what bots write, `<details>` and
@@ -59,7 +60,7 @@ function MarkdownLink({
       onClick={(event) => {
         event.preventDefault();
         if (!external || !href) return;
-        if (target && host && !event.metaKey) {
+        if (target && host && !isMod(event)) {
           void openPrLink(href, target, host).catch(() => {});
         } else {
           void core.openUrl(href).catch(() => {});

@@ -7,6 +7,7 @@ import {
   type AttachmentKind,
   type CachedAttachment,
 } from "../../lib/core";
+import { displayShortcut } from "../../lib/keys";
 
 /**
  * Images and videos attached to comments, shown from this Mac (story 187), and those put into
@@ -229,7 +230,7 @@ export function Attachment({
   const label =
     attachment?.status === "tooLarge"
       ? `${what} (${size(attachment.bytes, kind)})`
-      : `${what} not downloaded yet · ⌘R fetches it`;
+      : `${what} not downloaded yet · ${displayShortcut("⌘R")} fetches it`;
   const Icon = kind === "video" ? VideoIcon : kind === "image" ? ImageIcon : FileMediaIcon;
   return (
     <span className="my-1 inline-flex max-w-full items-center gap-1.5 rounded-md border border-separator bg-fg/[0.03] px-2 py-1 align-middle text-xs text-muted">

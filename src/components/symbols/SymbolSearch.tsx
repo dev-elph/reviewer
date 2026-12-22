@@ -74,6 +74,8 @@ import {
 import { Highlighter, languageOf, type Segment } from "../diff/highlight";
 import "../diff/diff.css";
 import { Kbd } from "../ui";
+import { displayShortcut, isMod, isOtherMod } from "../../lib/keys";
+import { IS_MAC } from "../../lib/platform";
 
 /** Text search starts at this many characters (as the core's `MIN_TEXT_QUERY`). */
 const MIN_TEXT_QUERY = 3;
@@ -355,7 +357,7 @@ export function useSymbolSearch(
         event.preventDefault();
         event.stopImmediatePropagation();
       };
-      const command = event.metaKey && !event.ctrlKey && !event.altKey;
+      const command = isMod(event) && !isOtherMod(event) && !event.altKey;
       if (command && event.key.toLowerCase() === "o") {
         take();
         const wanted: Kind = event.shiftKey ? "files" : "symbols";
@@ -498,7 +500,12 @@ export function useSymbolSearch(
       >
         <header
           data-tauri-drag-region
-          className="titlebar flex shrink-0 items-center gap-3 border-b border-separator pl-[85px] pr-3"
+          className={clsx(
+            "titlebar flex shrink-0 items-center gap-3 border-b border-separator pr-3",
+            // The macOS traffic lights sit over this bar's left end; Windows' window controls over
+            // its right end, which keeps their width free (`.titlebar-corner` in `index.css`).
+            IS_MAC ? "pl-[85px]" : "titlebar-corner pl-3",
+          )}
         >
           <div className="flex h-7 w-[min(30rem,45vw)] items-center gap-2 rounded-md border border-separator bg-raised px-2">
             <SearchIcon size={14} className="shrink-0 text-muted" />
@@ -638,7 +645,7 @@ function KindSwitch({ kind, onSwitch }: { kind: Kind; onSwitch: (kind: Kind) => 
       )}
     >
       {label}
-      <span className="text-2xs text-subtle">{keys}</span>
+      <span className="text-2xs text-subtle">{displayShortcut(keys)}</span>
     </button>
   );
   return (
@@ -1178,7 +1185,7 @@ function CodePane({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (!event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!isMod(event) || isOtherMod(event) || event.altKey) return;
       if (event.key.toLowerCase() !== "g") return;
       event.preventDefault();
       if (!findOpen) showFind();

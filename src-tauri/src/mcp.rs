@@ -25,7 +25,13 @@ pub const MCP_EVENT: &str = "mcp-changed";
 /// `reviewer --mcp`: serves an agent on stdio until it closes stdin. Returns the exit code.
 pub fn run_bridge() -> i32 {
     let Some(data_dir) = reviewer_mcp::data_dir_for(IDENTIFIER) else {
-        eprintln!("reviewer --mcp: HOME isn't set, so Reviewer's data folder can't be found.");
+        // Windows has no HOME to blame (no test reaches this branch).
+        let why = if cfg!(windows) {
+            "Reviewer's data folder can't be found."
+        } else {
+            "HOME isn't set, so Reviewer's data folder can't be found."
+        };
+        eprintln!("reviewer --mcp: {why}");
         return 1;
     };
     let socket = reviewer_mcp::socket_path(&data_dir);
@@ -132,7 +138,7 @@ fn handler(app: &AppHandle, core: &Arc<Core>) -> Handler {
 fn socket_path(app: &AppHandle) -> io::Result<PathBuf> {
     let data_dir = app
         .path()
-        .app_data_dir()
+        .app_local_data_dir()
         .map_err(|error| io::Error::other(error.to_string()))?;
     Ok(reviewer_mcp::socket_path(&data_dir))
 }
@@ -141,5 +147,12 @@ fn socket_path(app: &AppHandle) -> io::Result<PathBuf> {
 fn executable() -> String {
     std::env::current_exe()
         .map(|path| path.display().to_string())
-        .unwrap_or_else(|_| "/Applications/Reviewer.app/Contents/MacOS/reviewer".into())
+        .unwrap_or_else(|_| {
+            // Only when `current_exe` fails; the binary is `reviewer.exe` on Windows (no test reaches it).
+            if cfg!(windows) {
+                "reviewer.exe".into()
+            } else {
+                "/Applications/Reviewer.app/Contents/MacOS/reviewer".into()
+            }
+        })
 }

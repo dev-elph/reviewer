@@ -14,6 +14,7 @@
 import { AlertIcon, CheckIcon } from "@primer/octicons-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { displayShortcut, displayShortcutsInText } from "../lib/keys";
 
 const FLASH_EVENT = "reviewer:tooltip-flash";
 /** How long a confirmation stays. */
@@ -228,13 +229,13 @@ function TooltipLine({ line, muted }: { line: string; muted: boolean }) {
   const { text, keys } = splitShortcut(line);
   return (
     <div className={`flex items-baseline gap-3 ${muted ? "text-muted" : ""}`}>
-      <span className="min-w-0 break-words">{text}</span>
+      <span className="min-w-0 break-words">{displayShortcutsInText(text)}</span>
       {keys && (
         <span className="ml-auto flex shrink-0 items-center gap-1 text-subtle">
           {keys.map((alternative, index) => (
             <span key={index} className="flex items-center gap-1">
               {index > 0 && <span className="text-2xs">or</span>}
-              {alternative.split(" ").map((key, keyIndex) => (
+              {displayShortcut(alternative).split(" ").map((key, keyIndex) => (
                 <kbd
                   key={keyIndex}
                   className="rounded border border-fg/15 bg-fg/[0.06] px-1 font-sans text-2xs leading-4 text-muted"

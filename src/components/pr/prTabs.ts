@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { isCommandAlt } from "../../lib/keys";
 
 /** The tabs inside a followed PR, as on GitHub. */
 export type PrTab = "overview" | "commits" | "discussions" | "changes";
@@ -39,9 +40,12 @@ export function usePrTab(prKey: string): [PrTab, (tab: PrTab) => void] {
   return [tab, select];
 }
 
-/** `⌥⌘1`…`⌥⌘4` by physical key: with ⌥ held, `event.key` is a symbol such as `¡`. */
-export function tabForShortcut(event: KeyboardEvent): PrTab | null {
-  if (!event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey) return null;
+/** `⌥⌘1`…`⌥⌘4` (Alt+1…4 on Windows) by physical key: with ⌥ held, `event.key` is a symbol such as `¡`. */
+export function tabForShortcut(
+  event: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "code">,
+  mac?: boolean,
+): PrTab | null {
+  if (!isCommandAlt(event, mac)) return null;
   const match = /^Digit([1-4])$/.exec(event.code);
   return match ? PR_TABS[Number(match[1]) - 1].id : null;
 }

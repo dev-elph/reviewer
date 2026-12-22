@@ -20,7 +20,7 @@ impl ToolEnv {
         Self::default()
     }
 
-    /// Resolve and run tools on this PATH (colon-separated) instead of the inherited one.
+    /// Resolve and run tools on this PATH (in the platform's separator) instead of the inherited one.
     pub fn with_path(path: impl Into<OsString>) -> Self {
         Self {
             path: Some(path.into()),
@@ -42,10 +42,7 @@ impl ToolEnv {
     /// The absolute path of `program` on the search PATH, if it is installed.
     pub fn which(&self, program: &str) -> Option<PathBuf> {
         let search_path = self.search_path()?;
-        std::env::split_paths(&search_path)
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .map(|dir| dir.join(program))
-            .find(|candidate| is_executable(candidate))
+        reviewer_git::find_program(&search_path, program)
     }
 
     /// The `reviewer-git` spawner for this environment: the same PATH and extra variables, so git
@@ -61,6 +58,7 @@ impl ToolEnv {
     /// A command for `program` (already resolved to an absolute path) with this environment.
     pub(crate) fn command(&self, program: &Path) -> Command {
         let mut command = Command::new(program);
+        reviewer_git::hide_console_window(&mut command);
         if let Some(path) = &self.path {
             command.env("PATH", path);
         }
@@ -68,20 +66,6 @@ impl ToolEnv {
             command.env(key, value);
         }
         command
-    }
-}
-
-fn is_executable(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata()
-            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file()
     }
 }
 

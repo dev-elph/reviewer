@@ -33,6 +33,7 @@ import {
   type StackLinks,
 } from "./StackChain";
 import { isEditable, type LineReveal } from "../diff/ReviewStream";
+import { isCommand, isCommandShift } from "../../lib/keys";
 
 /**
  * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, the stack's
@@ -250,38 +251,26 @@ export function FollowedPrView({
         event.preventDefault();
         selectTab(target);
       } else if (
-        event.metaKey &&
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
+        isCommandShift(event) &&
         event.key.toLowerCase() === "c"
       ) {
         event.preventDefault();
         selectTab(tab === "discussions" ? beforeDiscussions.current : "discussions");
       } else if (
-        event.metaKey &&
-        !event.shiftKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
+        isCommand(event) &&
         event.key.toLowerCase() === "r"
       ) {
         event.preventDefault();
         refreshNow();
       } else if (
-        event.metaKey &&
-        !event.shiftKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
+        isCommand(event) &&
         event.key.toLowerCase() === "t"
       ) {
         event.preventDefault();
         const { pr } = latestChain.current;
         if (/^https?:\/\//i.test(pr.url)) void core.openUrl(pr.url).catch(() => {});
       } else if (
-        event.metaKey &&
-        !event.shiftKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
+        isCommand(event) &&
         (event.key === "ArrowUp" || event.key === "ArrowDown") &&
         !isEditable(event.target)
       ) {
@@ -292,10 +281,7 @@ export function FollowedPrView({
         carryStackPanel(pr.repositoryId, pr.number, next);
         stackLinks.onOpen(next);
       } else if (
-        event.metaKey &&
-        !event.shiftKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
+        isCommand(event) &&
         event.key === "Backspace" &&
         !isEditable(event.target) &&
         !document.querySelector('[aria-modal="true"]')

@@ -47,6 +47,7 @@ import { PendingTag } from "./PendingTag";
 import { ReplyBox } from "./ReplyBox";
 import { DiffHunkSnippet } from "./Snippet";
 import { ThreadOutboxContext, type ThreadOutbox } from "./ThreadOutbox";
+import { isMod } from "../../lib/keys";
 
 export function ThreadCard({
   thread,
@@ -363,7 +364,7 @@ function ResolveControl({
             : `${label} on your next review\n${label} now (⌘-click)`
         }
         onClick={(event) => {
-          const now = event.metaKey && !outbox.offline;
+          const now = isMod(event) && !outbox.offline;
           void run(() => outbox.resolve(thread, action, now));
         }}
       >
@@ -567,7 +568,7 @@ function EditPending({
     <div
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Enter" && event.metaKey) {
+        if (event.key === "Enter" && isMod(event)) {
           event.preventDefault();
           void save();
         } else if (event.key === "Escape") {
