@@ -95,9 +95,24 @@ impl Git {
         GitVersion::parse(&text).ok_or_else(|| Error::Parse(format!("git version {text:?}")))
     }
 
+    /// The program to spawn. On Windows the first git on the PATH as [`crate::find_program`]
+    /// finds it, so the git that runs is the one Settings shows and clones are registered with:
+    /// for `git` alone, `Command` only looks for a `git.exe` and would pass over a `git.cmd`
+    /// wrapper. Elsewhere `Command` finds the same git by itself.
+    fn program(&self) -> OsString {
+        #[cfg(windows)]
+        {
+            let path = self.path.clone().or_else(|| std::env::var_os("PATH"));
+            if let Some(git) = path.and_then(|path| crate::find_program(&path, "git")) {
+                return git.into_os_string();
+            }
+        }
+        "git".into()
+    }
+
     /// A `git -C <dir>` command with the scrubbed, injected environment.
     pub(crate) fn command(&self, dir: &Path) -> Command {
-        let mut cmd = Command::new("git");
+        let mut cmd = Command::new(self.program());
         for key in SCRUBBED_ENV {
             cmd.env_remove(key);
         }
