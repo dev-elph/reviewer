@@ -15,6 +15,7 @@ import {
   type AvailableUpdate,
   type UpdateProgress,
 } from "../../lib/core";
+import { UPDATE_ASIDE } from "../../lib/platformCopy";
 import { Markdown } from "../conversation/Markdown";
 import "../conversation/conversation.css";
 import { Button } from "../ui";
@@ -113,7 +114,7 @@ function UpdateCard({ update, onClose }: { update: AvailableUpdate; onClose: () 
             </h2>
             <p id="update-message" className="selectable mt-1.5 text-sm text-muted">
               You have {update.currentVersion}. Reviewer downloads the update, puts it in place of
-              this version and restarts. Your drafts and outbox stay as they are.
+              this version and restarts. Your drafts and outbox stay as they are.{UPDATE_ASIDE}
             </p>
           </div>
         </div>
