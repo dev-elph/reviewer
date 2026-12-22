@@ -28,7 +28,7 @@ Reviewer also runs on Windows 10 (1803+) and 11, x64, from an unsigned per-user 
 - Install what it shells out to: `winget install --id Git.Git` and, unless you use a personal access token, `winget install --id GitHub.cli` followed by `gh auth login`. A token is kept in Windows Credential Manager.
 - The build isn't code-signed. SmartScreen shows "Windows protected your PC": choose "More info", then "Run anyway". Smart App Control (Windows 11) can block unsigned apps outright, so use a machine where it's off.
 - The data folder is `%LOCALAPPDATA%\dev.elph.reviewer`.
-- Updates come through the app, as on macOS: Settings › About checks `latest.json` and "Install and Restart" runs the new setup (the app must have been installed with the setup; a build run from `target\release` refuses). The setup is still unsigned, so SmartScreen may ask again.
+- Updates come through the app, as on macOS: Settings › About checks `latest.json` and "Install and Restart" runs the new setup (the app must have been installed with the setup; a build run from `target\release` refuses). The setup is still unsigned, so SmartScreen may ask again. It closes every running `reviewer.exe`, including the `--mcp` processes of connected coding agents: reconnect them afterwards (in Claude Code, `/mcp`).
 - Editors: VS Code and Cursor. Terminals: Windows Terminal, PowerShell 7, Windows PowerShell and Command Prompt.
 - To build the installer yourself: `npx tauri build --bundles nsis` (the CI workflow's manual `installer` job does the same). To check MCP over stdio against the built app: `node scripts/mcp-smoke.mjs target/release/reviewer.exe`.
 
@@ -47,7 +47,7 @@ Bump the version in `src-tauri/tauri.conf.json` and `package.json`, and give it 
 2. packs that app as `Reviewer.app.tar.gz`, signs it with the update key (for this version) and checks the signature as the app will, then writes `latest.json` (the version, its notes, the archive's URL and signature) and `notes.md`;
 3. wraps the app in `Reviewer.dmg` (signed, notarized and stapled too), and checks the app, the image and the unpacked update with `spctl`.
 
-Optionally, `WINDOWS_SETUP=<path to the CI-built *-setup.exe> scripts/release.sh` also copies that installer as `Reviewer-setup.exe`, signs it with the same update key (for this version) and lists it in `latest.json` as `windows-x86_64`, so Windows copies update too. Without the variable the release is exactly as above.
+Optionally, `WINDOWS_SETUP=<path to the CI-built *-setup.exe> scripts/release.sh` also copies that installer as `Reviewer-setup.exe`, signs it with the same update key (for this version) and lists it in `latest.json` as `windows-x86_64`, so Windows copies update too. The script refuses an installer built for another version; take it from the CI run of the commit you release. Without the variable the release is exactly as above.
 
 Everything lands in `target/release-dmg/<version>/`, and the script ends with the `gh release create` command that publishes the assets (three, or four with the Windows installer). Their names are fixed: the page links to `releases/latest/download/Reviewer.dmg`, and the app checks `releases/latest/download/latest.json`.
 

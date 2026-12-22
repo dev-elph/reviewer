@@ -23,7 +23,8 @@
 #
 # Optional, for the Windows update: WINDOWS_SETUP=<path to the CI-built *-setup.exe>. It's copied
 # as Reviewer-setup.exe, signed with the same update key (for this version) and listed in
-# latest.json as windows-x86_64. Without it, nothing about the release changes.
+# latest.json as windows-x86_64. An installer built for another version is refused; that it was
+# built from this commit is yours to check. Without it, nothing about the release changes.
 #
 # Usage: scripts/release.sh   (NOTARY_PROFILE=<name>, UPDATER_KEY=<service> to use others)
 set -euo pipefail
@@ -65,13 +66,14 @@ IDENTITY=$(security find-identity -v -p codesigning |
 [ -n "$IDENTITY" ] || die "no \"Developer ID Application\" certificate in the keychain"
 xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null ||
   die "the notarytool profile \"$PROFILE\" doesn't work (xcrun notarytool store-credentials …)"
-# The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain.
-node scripts/updater-manifest.mjs --check || die "the update can't be made (see above)"
+# The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain,
+# and a Windows installer, if any, of this version.
+[ -z "$WINDOWS_SETUP" ] || [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file"
+node scripts/updater-manifest.mjs --check "$WINDOWS_SETUP" || die "the update can't be made (see above)"
 for account in private-key password; do
   security find-generic-password -s "$UPDATER_KEY" -a "$account" >/dev/null 2>&1 ||
     die "no update key ($UPDATER_KEY, $account) in the Keychain: scripts/updater-key.sh makes it, once ever; on another Mac, put your copy back"
 done
-[ -z "$WINDOWS_SETUP" ] || [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file"
 echo "Version $VERSION, commit $(git rev-parse --short HEAD)"
 echo "Signing as $IDENTITY"
 

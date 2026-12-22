@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLATFORM_ASSETS, buildManifest } from "./manifest.mjs";
+import { PLATFORM_ASSETS, buildManifest, setupVersion } from "./manifest.mjs";
 
 const base = { version: "0.1.8", notes: "Notes", pubDate: "2026-01-01T00:00:00Z", repo: "o/r" };
 
@@ -41,5 +41,28 @@ describe("buildManifest", () => {
       "darwin-aarch64": "Reviewer.app.tar.gz",
       "windows-x86_64": "Reviewer-setup.exe",
     });
+  });
+});
+
+describe("setupVersion", () => {
+  /** A version resource's string, as an exe holds it: key, padding to 32 bits, value (UTF-16). */
+  const exe = (key, value) =>
+    Buffer.concat([
+      Buffer.from("MZ\0\0installer\0"),
+      Buffer.from(`${key}\0`, "utf16le"),
+      Buffer.from(`${value}\0D\0`, "utf16le"),
+    ]);
+
+  it("reads the version the installer was built for", () => {
+    expect(setupVersion(exe("ProductVersion", "0.1.9"))).toBe("0.1.9");
+  });
+
+  it("skips the padding before the value", () => {
+    expect(setupVersion(exe("ProductVersion", "\u00000.1.9"))).toBe("0.1.9");
+  });
+
+  it("is null for a file without one", () => {
+    expect(setupVersion(exe("FileDescription", "Reviewer"))).toBeNull();
+    expect(setupVersion(Buffer.from("not an installer"))).toBeNull();
   });
 });

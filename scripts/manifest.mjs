@@ -7,6 +7,23 @@ export const PLATFORM_ASSETS = {
 };
 
 /**
+ * The version a Windows installer was built for: `ProductVersion` in its version resource, which
+ * Tauri's NSIS template sets. Null when there's none. The file's name could say anything.
+ */
+export function setupVersion(bytes) {
+  const key = Buffer.from("ProductVersion\0", "utf16le");
+  const found = bytes.indexOf(key);
+  if (found < 0) return null;
+  // The value follows, padded to 32 bits and ending with a NUL, in UTF-16.
+  const [version] = bytes
+    .subarray(found + key.length, found + key.length + 128)
+    .toString("utf16le")
+    .replace(/^\0+/, "")
+    .split("\0");
+  return version || null;
+}
+
+/**
  * The latest.json object. `signatures` maps platform -> the .sig file's text; only the platforms
  * present are written. Each URL points into this version's GitHub release.
  */
