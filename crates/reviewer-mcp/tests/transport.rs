@@ -116,6 +116,54 @@ fn without_the_app_the_tools_are_listed_and_calls_say_to_open_reviewer() {
     assert_eq!(result["content"][0]["text"], bridge::NOT_RUNNING);
 }
 
+/// Something at the socket's path that isn't a socket stays, and the server says why it can't
+/// start.
+fn assert_left_alone(socket: &std::path::Path) {
+    let error = Server::start(socket, Arc::new(|_| ToolResult::error("unused")))
+        .err()
+        .expect("refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{error}");
+    assert!(socket.symlink_metadata().is_ok(), "still there");
+}
+
+#[test]
+fn a_symlink_at_the_socket_path_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("theirs.txt");
+    std::fs::write(&target, "theirs").unwrap();
+    let socket = socket_path(dir.path());
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &socket).unwrap();
+    // Windows lets only administrators (CI's user is one) and Developer Mode make symlinks.
+    #[cfg(windows)]
+    if let Err(error) = std::os::windows::fs::symlink_file(&target, &socket) {
+        const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+        assert_eq!(error.raw_os_error(), Some(ERROR_PRIVILEGE_NOT_HELD));
+        eprintln!("skipped: this user can't make symlinks");
+        return;
+    }
+    assert_left_alone(&socket);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "theirs");
+}
+
+/// A junction is a reparse point too, like an AF_UNIX socket, and needs no privilege to make.
+#[cfg(windows)]
+#[test]
+fn a_junction_at_the_socket_path_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("theirs");
+    std::fs::create_dir(&target).unwrap();
+    let socket = socket_path(dir.path());
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(&socket)
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    assert_left_alone(&socket);
+}
+
 #[test]
 fn a_second_server_is_refused_and_a_left_over_socket_is_replaced() {
     let dir = tempfile::tempdir().unwrap();

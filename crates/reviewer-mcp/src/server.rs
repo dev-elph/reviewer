@@ -104,11 +104,13 @@ fn is_socket(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_socket()
 }
 
-// An AF_UNIX socket file on Windows is a reparse point; anything else at the path isn't ours.
+// An AF_UNIX socket file on Windows is a reparse point. So are symlinks and junctions, which
+// `is_symlink` tells apart; they, and anything else at the path, aren't ours.
 #[cfg(windows)]
 fn is_socket(metadata: &fs::Metadata) -> bool {
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        && !metadata.file_type().is_symlink()
 }
 
 impl Drop for Server {
