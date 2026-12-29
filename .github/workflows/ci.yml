@@ -68,6 +68,7 @@ jobs:
         shell: pwsh
         run: |
           $setup = (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName
+          if (-not $setup) { throw "no installer was built" }
           node scripts/updater-manifest.mjs --check $setup
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
