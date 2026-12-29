@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Fetches the Windows installer CI built for a commit, for scripts/release.sh (README: "Releasing").
 //
 //   node scripts/windows-setup.mjs <directory>      for HEAD; prints the installer's path

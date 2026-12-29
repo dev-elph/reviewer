@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Puts a release on the page's download buttons (docs/index.html). scripts/release.sh runs it.
 //
 //   node scripts/page-downloads.mjs [--windows] [docs/index.html]
