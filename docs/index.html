@@ -669,11 +669,11 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       <div class="cta">
         <a class="btn dl-mac" href="https://github.com/dev-elph/reviewer/releases/latest/download/Reviewer.dmg">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-          <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.9</span></small></span>
+          <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.10</span></small></span>
         </a>
-        <a class="btn dl-win" data-windows-download href="https://github.com/dev-elph/reviewer/releases">
+        <a class="btn dl-win" data-windows-download href="https://github.com/dev-elph/reviewer/releases/download/v0.1.10/Reviewer-setup.exe">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-          <span class="dl-text"><span>Download for Windows</span><small data-windows-version>Coming with the next version</small></span>
+          <span class="dl-text"><span>Download for Windows</span><small data-windows-version>Version 0.1.10</small></span>
         </a>
       </div>
       <p class="dl-note">macOS 11 or later on Apple Silicon, or Windows 10 and 11, with git. <a href="#requirements">See what it needs</a></p>
@@ -1032,11 +1032,11 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     <div class="cta" style="margin-top:32px; justify-content:center">
       <a class="btn dl-mac" href="https://github.com/dev-elph/reviewer/releases/latest/download/Reviewer.dmg">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-        <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.9</span></small></span>
+        <span class="dl-text"><span>Download for macOS</span><small>Version <span data-version>0.1.10</span></small></span>
       </a>
-      <a class="btn dl-win" data-windows-download href="https://github.com/dev-elph/reviewer/releases">
+      <a class="btn dl-win" data-windows-download href="https://github.com/dev-elph/reviewer/releases/download/v0.1.10/Reviewer-setup.exe">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
-        <span class="dl-text"><span>Download for Windows</span><small data-windows-version>Coming with the next version</small></span>
+        <span class="dl-text"><span>Download for Windows</span><small data-windows-version>Version 0.1.10</small></span>
       </a>
     </div>
   </div>
@@ -1051,8 +1051,13 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   </div>
   <div class="cl-body">
 <!-- changelog:start -->
+<section class="cl-version" id="v0.1.10">
+<h3>0.1.10 <span class="cl-latest">Latest</span> <span class="cl-date">29 December 2026</span></h3>
+<h4 class="cl-kind" data-kind="added">Added</h4>
+<ul><li><b>Reviewer for Windows</b> 10 (version 1803 or later) and 11, x64: the same app, with Ctrl for the Command key, your GitHub token in Windows Credential Manager, VS Code, Cursor and the Windows terminals, coding agents over MCP, and updates from the app. The installer needs no administrator rights. It isn't code-signed yet, so SmartScreen may ask: choose &quot;More info&quot;, then &quot;Run anyway&quot;.</li><li><b>Settings › Appearance</b>: light, dark, or as your system has it.</li></ul>
+</section>
 <section class="cl-version" id="v0.1.9">
-<h3>0.1.9 <span class="cl-latest">Latest</span> <span class="cl-date">18 December 2026</span></h3>
+<h3>0.1.9 <span class="cl-date">18 December 2026</span></h3>
 <h4 class="cl-kind" data-kind="added">Added</h4>
 <ul><li><b>Coding agents can mark changes viewed</b>: ask the agent connected over MCP to mark what you don't need to read (a rename repeated across hundreds of files, all the tests), and it marks those changes viewed in Reviewer with its reason. They stay recognisably the agent's: &quot;Agent · GenesisError → DomainError&quot; on their hunks, a line in the progress details, and a toolbar list of each batch with its files, to open a few and check, or to unmark the whole batch. Tests are the ones Guided puts last, your repository's own test globs included. An agent can only unmark what an agent marked.</li><li>The update dialog shows what's new in every version since yours, not only the newest (from the next update on).</li></ul>
 </section>
