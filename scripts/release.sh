@@ -73,7 +73,12 @@ xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null ||
 # The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain.
 case "$WINDOWS_SETUP" in
   ci | none) ;;
-  *) [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file (or ci, or none)" ;;
+  *)
+    [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file (or ci, or none)"
+    # The build starts by emptying $OUT.
+    [ "$(cd "$(dirname "$WINDOWS_SETUP")" && pwd -P)" != "$(pwd -P)/$OUT" ] ||
+      die "WINDOWS_SETUP=$WINDOWS_SETUP is in $OUT, which this release replaces: move it elsewhere first"
+    ;;
 esac
 node scripts/updater-manifest.mjs --check || die "the update can't be made (see above)"
 for account in private-key password; do
@@ -92,6 +97,7 @@ else
     WINDOWS_SETUP=$(node scripts/windows-setup.mjs "target/release-dmg/windows-setup") ||
       die "no Windows installer for this commit (see above); WINDOWS_SETUP=none releases for macOS only"
   fi
+  [ -f "$WINDOWS_SETUP" ] || die "no Windows installer at \"$WINDOWS_SETUP\""
   # Of this version.
   node scripts/updater-manifest.mjs --check "$WINDOWS_SETUP" || die "the update can't be made (see above)"
 fi
@@ -173,4 +179,4 @@ ls -lh "${ASSETS[@]}" "$OUT/latest.json"
 echo "Publish it (needs your go-ahead). Once it's published, installed copies offer the update"
 echo "within hours; with --draft, it waits until you publish the draft on GitHub:"
 echo "  gh release create v$VERSION ${ASSETS[*]} $OUT/latest.json \\"
-echo "    --title \"Reviewer $VERSION\" --notes-file $OUT/notes.md"
+echo "    --target $(git rev-parse HEAD) --title \"Reviewer $VERSION\" --notes-file $OUT/notes.md"
