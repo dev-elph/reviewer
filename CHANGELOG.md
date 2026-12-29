@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- **Reviewer for Windows** 10 (version 1803 or later) and 11, x64: the same app, with Ctrl where a Mac has ⌘, your GitHub token in Windows Credential Manager, VS Code, Cursor and the Windows terminals, coding agents over MCP, and updates from the app. The installer needs no administrator rights. It isn't code-signed yet, so SmartScreen may ask: choose "More info", then "Run anyway".
+- **Reviewer for Windows** 10 (version 1803 or later) and 11, x64: the same app, with Ctrl for the Command key, your GitHub token in Windows Credential Manager, VS Code, Cursor and the Windows terminals, coding agents over MCP, and updates from the app. The installer needs no administrator rights. It isn't code-signed yet, so SmartScreen may ask: choose "More info", then "Run anyway".
 - **Settings › Appearance**: light, dark, or as your system has it.
 
 ## 0.1.9 — 2026-12-18
