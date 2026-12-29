@@ -39,7 +39,7 @@ function longDate(date) {
 function versions(markdown) {
   const result = [];
   let current = null;
-  for (const line of markdown.split("\n")) {
+  for (const line of markdown.split(/\r?\n/)) {
     const heading = /^## (.+)$/.exec(line);
     if (heading) {
       const [version, date = ""] = heading[1].split(/\s+[—–-]\s+/);

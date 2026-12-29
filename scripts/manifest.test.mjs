@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLATFORM_ASSETS, buildManifest, setupVersion } from "./manifest.mjs";
+import { PLATFORM_ASSETS, buildManifest, releaseRepository, setupVersion } from "./manifest.mjs";
 
 const base = { version: "0.1.8", notes: "Notes", pubDate: "2026-01-01T00:00:00Z", repo: "o/r" };
 
@@ -41,6 +41,20 @@ describe("buildManifest", () => {
       "darwin-aarch64": "Reviewer.app.tar.gz",
       "windows-x86_64": "Reviewer-setup.exe",
     });
+  });
+});
+
+describe("releaseRepository", () => {
+  const config = (...endpoints) => ({ plugins: { updater: { endpoints } } });
+
+  it("reads owner/repo from the app's update endpoint", () => {
+    expect(releaseRepository(config("https://github.com/o/r/releases/latest/download/latest.json"))).toBe("o/r");
+  });
+
+  it("is null for anything else", () => {
+    expect(releaseRepository(config("http://127.0.0.1:8787/latest.json"))).toBeNull();
+    expect(releaseRepository(config())).toBeNull();
+    expect(releaseRepository({})).toBeNull();
   });
 });
 

@@ -12,27 +12,31 @@
 # the Keychain, and the update key goes from the Keychain to the one command that signs.
 #
 # Steps: check that the third-party licenses Settings lists match the dependencies, and that
-# CHANGELOG.md has this version (its notes) -> build Reviewer.app signed with the Developer ID
+# CHANGELOG.md has this version (its notes) -> fetch the Windows installer CI built from this
+# commit (scripts/windows-setup.mjs) -> build Reviewer.app signed with the Developer ID
 # (hardened runtime) -> notarize it and staple the ticket (so a first launch works offline) ->
-# pack it as Reviewer.app.tar.gz, sign that with the update key, and write latest.json (what the
-# updater reads) and notes.md -> put the app in a disk image with a link to /Applications ->
-# sign, notarize and staple the image -> check the app, the image and the update as Gatekeeper
+# pack it as Reviewer.app.tar.gz, sign that and the Windows installer (as Reviewer-setup.exe) with
+# the update key, and write latest.json (what the updater reads) and notes.md -> put the app in a
+# disk image with a link to /Applications -> sign, notarize and staple the image -> check the app, the image and the update as Gatekeeper
 # will. The results are in target/release-dmg/<version>/. Asset names are fixed: the page's
-# download link is .../releases/latest/download/Reviewer.dmg, and the updater reads
+# macOS link is .../releases/latest/download/Reviewer.dmg, and the updater reads
 # .../releases/latest/download/latest.json. The page's download buttons get the version.
 #
-# Optional, for the Windows update: WINDOWS_SETUP=<path to the CI-built *-setup.exe>. It's copied
-# as Reviewer-setup.exe, signed with the same update key (for this version) and listed in
-# latest.json as windows-x86_64. An installer built for another version is refused; that it was
-# built from this commit is yours to check. Without it, nothing about the release changes.
+# The Windows installer comes from CI, so push the release's commit to main first: the script waits
+# for its run and takes the installer only if the whole run passed. WINDOWS_SETUP changes that:
+#   WINDOWS_SETUP=<path>   use this *-setup.exe instead; that it was built from this commit is
+#                          yours to check (one built for another version is refused either way);
+#   WINDOWS_SETUP=none     a macOS-only release: Windows copies are offered no update until a
+#                          release has one, and the page keeps the last Windows version.
 #
 # Usage: scripts/release.sh   (NOTARY_PROFILE=<name>, UPDATER_KEY=<service> to use others)
+# Needs `gh`, logged in, for the Windows installer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROFILE="${NOTARY_PROFILE:-reviewer-notary}"
 UPDATER_KEY="${UPDATER_KEY:-reviewer-updater}"
-WINDOWS_SETUP="${WINDOWS_SETUP:-}"
+WINDOWS_SETUP="${WINDOWS_SETUP:-ci}"
 VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
 OUT="target/release-dmg/$VERSION"
 APP="target/release/bundle/macos/Reviewer.app"
@@ -66,16 +70,31 @@ IDENTITY=$(security find-identity -v -p codesigning |
 [ -n "$IDENTITY" ] || die "no \"Developer ID Application\" certificate in the keychain"
 xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null ||
   die "the notarytool profile \"$PROFILE\" doesn't work (xcrun notarytool store-credentials …)"
-# The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain,
-# and a Windows installer, if any, of this version.
-[ -z "$WINDOWS_SETUP" ] || [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file"
-node scripts/updater-manifest.mjs --check "$WINDOWS_SETUP" || die "the update can't be made (see above)"
+# The update: a public key in tauri.conf.json, notes in CHANGELOG.md, the key in the Keychain.
+case "$WINDOWS_SETUP" in
+  ci | none) ;;
+  *) [ -f "$WINDOWS_SETUP" ] || die "WINDOWS_SETUP=$WINDOWS_SETUP isn't a file (or ci, or none)" ;;
+esac
+node scripts/updater-manifest.mjs --check || die "the update can't be made (see above)"
 for account in private-key password; do
   security find-generic-password -s "$UPDATER_KEY" -a "$account" >/dev/null 2>&1 ||
     die "no update key ($UPDATER_KEY, $account) in the Keychain: scripts/updater-key.sh makes it, once ever; on another Mac, put your copy back"
 done
 echo "Version $VERSION, commit $(git rev-parse --short HEAD)"
 echo "Signing as $IDENTITY"
+
+step "The Windows installer"
+if [ "$WINDOWS_SETUP" = none ]; then
+  WINDOWS_SETUP=""
+  echo "None: a macOS-only release. Windows copies are offered no update until a release has one."
+else
+  if [ "$WINDOWS_SETUP" = ci ]; then
+    WINDOWS_SETUP=$(node scripts/windows-setup.mjs "target/release-dmg/windows-setup") ||
+      die "no Windows installer for this commit (see above); WINDOWS_SETUP=none releases for macOS only"
+  fi
+  # Of this version.
+  node scripts/updater-manifest.mjs --check "$WINDOWS_SETUP" || die "the update can't be made (see above)"
+fi
 
 step "Building Reviewer.app, signed"
 rm -rf "$OUT" && mkdir -p "$OUT"
@@ -138,9 +157,14 @@ xcrun stapler validate "$UNPACKED/Reviewer.app"
 rm -rf "$UNPACKED"
 
 step "The page's download buttons say $VERSION, and its changelog has it"
-sed -i '' "s|<span data-version>[^<]*</span>|<span data-version>$VERSION</span>|g" docs/index.html
+if [ -n "$WINDOWS_SETUP" ]; then
+  node scripts/page-downloads.mjs --windows docs/index.html
+else
+  node scripts/page-downloads.mjs docs/index.html
+fi
 node scripts/changelog-html.mjs CHANGELOG.md docs/index.html
-git diff --quiet docs/index.html || echo "docs/index.html changed: commit it with the release."
+git diff --quiet docs/index.html ||
+  echo "docs/index.html changed: commit it, and push it once the release is out (its Windows buttons link to this version)."
 
 step "Done"
 ASSETS=("$OUT/Reviewer.dmg" "$OUT/Reviewer.app.tar.gz")

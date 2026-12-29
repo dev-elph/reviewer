@@ -21,7 +21,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PLATFORM_ASSETS, buildManifest, setupVersion } from "./manifest.mjs";
+import { PLATFORM_ASSETS, buildManifest, releaseRepository, setupVersion } from "./manifest.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -34,20 +34,15 @@ const config = JSON.parse(readFileSync(join(ROOT, "src-tauri/tauri.conf.json"), 
 const version = config.version;
 const updater = config.plugins?.updater ?? {};
 
-/** owner/repo, from the endpoint: https://github.com/<owner>/<repo>/releases/latest/download/latest.json */
+/** owner/repo, from the endpoint. */
 function repository() {
-  const endpoints = updater.endpoints ?? [];
-  const match =
-    endpoints.length === 1 &&
-    /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\/latest\/download\/latest\.json$/.exec(
-      endpoints[0],
-    );
-  if (!match) {
+  const repo = releaseRepository(config);
+  if (!repo) {
     fail(
       "tauri.conf.json's updater needs one endpoint, https://github.com/<owner>/<repo>/releases/latest/download/latest.json",
     );
   }
-  return match[1];
+  return repo;
 }
 
 /** The base64 inside a minisign key or signature file's line `index`, as bytes. */
