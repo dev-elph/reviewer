@@ -11,8 +11,9 @@ on:
 permissions:
   contents: read
 
-# Actions are pinned to commits (the comment says which release): the installer built here can be
-# signed as an update, so what builds it must not change under a moved tag. Move them on purpose.
+# Actions are pinned to commits (the comment says which release): the installer built here is what
+# a release signs and ships on Windows, so what builds it must not change under a moved tag. Move
+# them on purpose.
 jobs:
   test:
     # Linux is left out on purpose: the Tauri shell needs GTK there, and the gh_contract
@@ -43,16 +44,17 @@ jobs:
       - run: npm run build
 
   installer:
-    # Manual only: an unsigned NSIS installer for testers.
-    if: github.event_name == 'workflow_dispatch'
-    needs: test
+    # The Windows installer (NSIS), built on every run. scripts/release.sh ships the one from the
+    # release commit's run on main, and only when the whole run passed; a pull request's is there to
+    # try the change. It isn't waiting for `test`: they'd take twice as long one after the other.
+    # Not code-signed; the release signs it with the update key, which never comes to CI.
+    name: installer (windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: 1.94.0
-          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -60,8 +62,22 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tauri build --bundles nsis
+      # What nobody may have tried by hand yet: it's of this version (as the release checks), it
+      # installs without questions, and the installed app starts and serves MCP.
+      - name: Check the installer
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName
+          node scripts/updater-manifest.mjs --check $setup
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the installer exited with $($install.ExitCode)" }
+          node scripts/mcp-smoke.mjs "$env:LOCALAPPDATA\Reviewer\reviewer.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reviewer-windows-setup
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+          # A re-run of the whole workflow uploads it again.
+          overwrite: true
