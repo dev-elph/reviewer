@@ -49,7 +49,7 @@ Personal, offline-first macOS and Windows desktop app for reviewing GitHub pull 
 - Tests make no network calls. Live checks, if any, are `#[ignore]` and opt-in.
 - **Privacy:** fixtures and recorded responses must never contain data from the user's private or work repositories (logins, emails, org names, code). Synthesize them, or record from a public repository and sanitize.
 - `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` must pass before you finish.
-- `npm test` runs the UI unit tests (Vitest). CI runs the checks on macOS and Windows.
+- `npm test` runs the unit tests of the UI and of `scripts/` (Vitest). CI runs the checks on macOS and Windows, and builds the Windows installer that a release ships.
 
 ## Commits
 
