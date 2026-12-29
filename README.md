@@ -42,7 +42,7 @@ A release is a signed and notarized `Reviewer.dmg`, the Windows installer `Revie
 
 Bump the version in `src-tauri/tauri.conf.json` and `package.json`, and give it a section in `CHANGELOG.md` (`## <version> — <date>`): its text becomes the release's notes, on GitHub and in the app's update dialog. Push that commit to `main`, so that CI builds the Windows installer from it. Then `scripts/release.sh`:
 
-1. waits for that CI run and takes its installer, if the whole run passed (`scripts/windows-setup.mjs`; needs `gh`, logged in);
+1. waits for that CI run's Windows jobs and takes its installer, if they passed (`scripts/windows-setup.mjs`; needs `gh`, logged in). macOS tests that failed there stop the release too; when GitHub had no macOS runner for them, there's only a warning;
 2. builds the app signed with the Developer ID, notarizes and staples it;
 3. packs that app as `Reviewer.app.tar.gz`, signs it and `Reviewer-setup.exe` with the update key (for this version) and checks the signatures as the app will, then writes `latest.json` (the version, its notes, and each platform's URL and signature) and `notes.md`;
 4. wraps the app in `Reviewer.dmg` (signed, notarized and stapled too), and checks the app, the image and the unpacked update with `spctl`;

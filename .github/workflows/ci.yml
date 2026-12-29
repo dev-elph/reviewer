@@ -45,8 +45,9 @@ jobs:
 
   installer:
     # The Windows installer (NSIS), built on every run. scripts/release.sh ships the one from the
-    # release commit's run on main, and only when the whole run passed; a pull request's is there to
-    # try the change. It isn't waiting for `test`: they'd take twice as long one after the other.
+    # release commit's run on main, and only when both Windows jobs passed (it knows them by name:
+    # WINDOWS_JOBS in scripts/windows-setup.mjs); a pull request's is there to try the change. It
+    # isn't waiting for `test`: they'd take twice as long one after the other.
     # Not code-signed; the release signs it with the update key, which never comes to CI.
     name: installer (windows)
     runs-on: windows-latest

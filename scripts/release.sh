@@ -23,7 +23,9 @@
 # .../releases/latest/download/latest.json. The page's download buttons get the version.
 #
 # The Windows installer comes from CI, so push the release's commit to main first: the script waits
-# for its run and takes the installer only if the whole run passed. WINDOWS_SETUP changes that:
+# for the run's Windows jobs and takes the installer only if they passed. macOS tests that failed
+# there stop the release too; ones that never got a runner only bring a warning. WINDOWS_SETUP
+# changes that:
 #   WINDOWS_SETUP=<path>   use this *-setup.exe instead; that it was built from this commit is
 #                          yours to check (one built for another version is refused either way);
 #   WINDOWS_SETUP=none     a macOS-only release: Windows copies are offered no update until a

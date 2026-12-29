@@ -3,9 +3,11 @@
 //   node scripts/windows-setup.mjs <directory>      for HEAD; prints the installer's path
 //
 // Every push to main runs CI (.github/workflows/ci.yml), whose `installer` job uploads the NSIS
-// setup as an artifact. This takes the one from the run of the very commit being released, waits
-// for that run if it's still going, and refuses it unless the whole run passed. Only a push to
-// main counts: a pull request's run builds code nobody has merged.
+// setup as an artifact. This takes the one from the run of the very commit being released, and
+// waits for its Windows jobs if they're still going: the tests and the installer must both have
+// passed. The macOS tests stop it only if they ran and failed. GitHub often has no macOS runner to
+// spare, and then there's a warning instead. Only a push to main counts: a pull request's run
+// builds code nobody has merged.
 //
 // Needs `gh`, logged in. Progress goes to stderr; stdout is the path alone.
 import { execFileSync } from "node:child_process";
@@ -16,20 +18,41 @@ import { releaseRepository } from "./manifest.mjs";
 
 const WORKFLOW = "ci.yml";
 const ARTIFACT = "reviewer-windows-setup";
+/** The jobs of ci.yml that must have passed, by the names GitHub shows. */
+export const WINDOWS_JOBS = ["test (windows-latest)", "installer (windows)"];
 /** A push takes a few seconds to get its run: how many times to look, and how long between. */
 const APPEAR_TRIES = 6;
 const APPEAR_WAIT_MS = 10_000;
 const RUNNING_WAIT_MS = 30_000;
 
 /**
- * What the newest of `runs` (`gh run list --json …`, newest first) says about the installer:
- * "missing" (no run yet), "running", "failed" or "ready", and the run itself.
+ * What `run` (`gh run view --json status,jobs`; null when there's none) says about the installer,
+ * and the names of the jobs behind it:
+ * - "missing": no run yet;
+ * - "failed": a Windows job didn't pass (or isn't there), or another one ran and didn't pass;
+ * - "running": a Windows job isn't done, or another one is at work;
+ * - "ready": the Windows jobs passed. `jobs` are the others that never got to run: still queued,
+ *   or given up without a single step because no runner took them.
  */
-export function ciState(runs) {
-  const [run] = runs;
-  if (!run) return { state: "missing", run: null };
-  if (run.status !== "completed") return { state: "running", run };
-  return { state: run.conclusion === "success" ? "ready" : "failed", run };
+export function ciState(run) {
+  if (!run) return { state: "missing", jobs: [] };
+  const passed = (job) => job.status === "completed" && job.conclusion === "success";
+  const windows = WINDOWS_JOBS.map(
+    (name) => run.jobs.find((job) => job.name === name) ?? { name, status: run.status, steps: [] },
+  );
+  const others = run.jobs.filter((job) => !WINDOWS_JOBS.includes(job.name));
+  const names = (jobs) => jobs.map((job) => job.name);
+  const failed = [
+    ...windows.filter((job) => job.status === "completed" && !passed(job)),
+    ...others.filter((job) => job.status === "completed" && !passed(job) && job.steps.length > 0),
+  ];
+  if (failed.length > 0) return { state: "failed", jobs: names(failed) };
+  const going = [
+    ...windows.filter((job) => !passed(job)),
+    ...others.filter((job) => job.status === "in_progress"),
+  ];
+  if (going.length > 0) return { state: "running", jobs: names(going) };
+  return { state: "ready", jobs: names(others.filter((job) => !passed(job))) };
 }
 
 function fail(message) {
@@ -48,15 +71,19 @@ async function main(directory) {
   if (!repo) fail("tauri.conf.json's updater has no GitHub endpoint to tell the repository from");
   const commit = run("git", ["rev-parse", "HEAD"]).trim();
   const short = commit.slice(0, 7);
-  const ci = () =>
-    ciState(
-      JSON.parse(
-        run("gh", [
-          "run", "list", "--repo", repo, "--workflow", WORKFLOW, "--commit", commit,
-          "--branch", "main", "--event", "push", "--json", "databaseId,status,conclusion,url",
-        ]),
-      ),
+  // The commit's newest run on main, and what it says.
+  const ci = () => {
+    const [newest] = JSON.parse(
+      run("gh", [
+        "run", "list", "--repo", repo, "--workflow", WORKFLOW, "--commit", commit,
+        "--branch", "main", "--event", "push", "--json", "databaseId,url",
+      ]),
     );
+    const details =
+      newest &&
+      JSON.parse(run("gh", ["run", "view", String(newest.databaseId), "--repo", repo, "--json", "status,jobs"]));
+    return { ...ciState(details ?? null), id: newest?.databaseId, url: newest?.url };
+  };
 
   let found = ci();
   for (let tries = 1; found.state === "missing" && tries < APPEAR_TRIES; tries += 1) {
@@ -67,15 +94,21 @@ async function main(directory) {
   if (found.state === "missing") {
     fail(`CI hasn't run for ${short} on main: push the commit first, since CI builds the Windows installer from it`);
   }
-  if (found.state === "running") console.error(`Waiting for CI to finish: ${found.run.url}`);
+  if (found.state === "running") console.error(`Waiting for CI (${found.jobs.join(", ")}): ${found.url}`);
   while (found.state === "running") {
     await wait(RUNNING_WAIT_MS);
     found = ci();
   }
   if (found.state !== "ready") {
     fail(
-      `CI didn't pass for ${short} (${found.run?.conclusion ?? "no run"}): ${found.run?.url ?? ""}\n` +
-        `If a runner was the problem: gh run rerun ${found.run?.databaseId ?? "<id>"} --failed`,
+      `CI didn't pass for ${short} (${found.jobs.join(", ") || "no run"}): ${found.url ?? ""}\n` +
+        `If a runner was the problem: gh run rerun ${found.id ?? "<id>"} --failed`,
+    );
+  }
+  if (found.jobs.length > 0) {
+    console.error(
+      `warning: ${found.jobs.join(", ")} hasn't run in CI for ${short}, GitHub had no runner for it: ${found.url}\n` +
+        "The release goes on without it. To have the macOS tests, run `cargo test --workspace` here.",
     );
   }
 
@@ -84,7 +117,7 @@ async function main(directory) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   run("gh", [
-    "run", "download", String(found.run.databaseId), "--repo", repo, "--name", ARTIFACT, "--dir", out,
+    "run", "download", String(found.id), "--repo", repo, "--name", ARTIFACT, "--dir", out,
   ]);
   const setups = readdirSync(out).filter((name) => name.endsWith("-setup.exe"));
   if (setups.length !== 1) fail(`expected one *-setup.exe in CI's ${ARTIFACT}, found ${setups.length}`);
